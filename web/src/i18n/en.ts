@@ -60,6 +60,7 @@ export const en = {
   },
   app: {
     offline: 'The server cannot be reached. Recordings stay on the phone until it is back.',
+    offlineMode: 'Offline – recordings are kept on this phone and uploaded when the server is back.',
     retry: 'Try again',
     update: 'A new version is available.',
     reload: 'Reload',

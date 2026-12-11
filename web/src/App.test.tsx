@@ -1,0 +1,96 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from './App'
+import { I18nProvider } from './i18n'
+
+vi.mock('virtual:pwa-register/react', () => ({
+  useRegisterSW: () => ({ needRefresh: [false, () => {}], updateServiceWorker: vi.fn() }),
+}))
+
+vi.mock('./lib/uploads', () => ({
+  UPLOADS_CHANGED: 'tagebuch:uploads-changed',
+  addPending: vi.fn(),
+  listPending: vi.fn(async () => []),
+  flushPending: vi.fn(async () => ({ uploaded: 0, left: 0, error: new TypeError('Failed to fetch') })),
+  extensionFor: () => 'webm',
+}))
+
+const user = { id: 7, username: 'oma', displayName: 'Oma Hilde', isAdmin: false }
+
+function renderApp() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <I18nProvider>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nProvider>,
+  )
+}
+
+describe('App without a server', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('tagebuch.language', 'en')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('opens the recorder for the remembered account when the network is down', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    renderApp()
+    expect(await screen.findByText(/Offline – recordings are kept on this phone/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Oma Hilde/ })).toBeInTheDocument()
+    expect(screen.getByText('What happened today?')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+    expect(screen.queryByText(/The server cannot be reached/)).not.toBeInTheDocument()
+  })
+
+  it('shows the unreachable screen when no account is remembered', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    renderApp()
+    expect(await screen.findByText(/The server cannot be reached/)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('forgets the remembered account on 401', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response(JSON.stringify({ error: 'login required', code: 'login_required' }), { status: 401 }),
+      ),
+    )
+    renderApp()
+    await waitFor(() => expect(localStorage.getItem('tagebuch.lastUser')).toBeNull())
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+  })
+
+  it('remembers the account after a successful check and forgets it when logged out', async () => {
+    let state: object = { loggedIn: true, user: { ...user, createdAt: '2026-01-01T00:00:00Z', entries: 3 } }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(state), { status: 200 })),
+    )
+    const { unmount } = renderApp()
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('tagebuch.lastUser') ?? 'null')).toEqual(user))
+    unmount()
+    state = { loggedIn: false }
+    renderApp()
+    await waitFor(() => expect(localStorage.getItem('tagebuch.lastUser')).toBeNull())
+  })
+})
