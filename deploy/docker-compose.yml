@@ -3,8 +3,9 @@
 #   cp env.example .env     # set TAGEBUCH_ADMIN_PASSWORD
 #   docker compose up -d
 #
-# Put a reverse proxy with HTTPS in front of port 8093: phones only allow the
-# microphone on HTTPS pages.
+# Phones only allow the microphone on HTTPS pages: add https to
+# COMPOSE_PROFILES and set TAGEBUCH_DOMAIN for the bundled Caddy, or put your
+# own reverse proxy with HTTPS in front of port 8093.
 services:
   tagebuch:
     image: ghcr.io/praetorianer777/tagebuch:latest
@@ -72,6 +73,41 @@ services:
       MODEL: ${TAGEBUCH_LLM_MODEL:-qwen3.5:4b}
     depends_on: [ollama]
 
+  # Only with COMPOSE_PROFILES=…,https: HTTPS for TAGEBUCH_DOMAIN with a
+  # certificate from Let's Encrypt. The domain must point at this host and
+  # ports 80 and 443 must be reachable from the internet for the certificate.
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TAGEBUCH_DOMAIN: ${TAGEBUCH_DOMAIN:-}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      # Certificates and the ACME account; without them every restart asks
+      # Let's Encrypt again and soon runs into its rate limit.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [tagebuch]
+
 volumes:
   hf-cache:
   ollama:
+  caddy-data:
+  caddy-config:
+
+# reverse_proxy sets X-Forwarded-Proto: https, which the app needs to mark
+# its login cookie Secure.
+configs:
+  caddyfile:
+    content: |
+      {$$TAGEBUCH_DOMAIN} {
+        encode zstd gzip
+        reverse_proxy tagebuch:8093
+      }

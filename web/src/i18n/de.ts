@@ -89,6 +89,7 @@ export const de: Messages = {
     upload: 'oder vorhandene Aufnahme hochladen',
     insecure: 'Dieser Browser kann nicht aufnehmen. Die App muss über HTTPS geöffnet werden.',
     denied: 'Kein Zugriff aufs Mikrofon. Bitte in den Browser-Einstellungen erlauben.',
+    unsupported: 'Dieser Browser kann keinen Ton aufnehmen. Bitte ein aktuelles Safari, Chrome oder Firefox verwenden.',
   },
   review: {
     heading: 'Prüfen',

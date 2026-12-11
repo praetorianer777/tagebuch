@@ -60,8 +60,21 @@ docker compose exec tagebuch tagebuch reset-password <username>
 
 prints a new random password for that account and logs out all its devices.
 
-Phones only allow the microphone on HTTPS pages: put a reverse proxy with a certificate in front, which sets
-`X-Forwarded-Proto: https`. Then open the page in the phone's browser and “Add to Home Screen”.
+**HTTPS:** phones only allow the microphone on HTTPS pages. Three ways to get there:
+
+- The bundled Caddy, for a domain that points at the server with ports 80 and 443 open to the internet: in
+  `.env` add `https` to `COMPOSE_PROFILES` and set `TAGEBUCH_DOMAIN=tagebuch.example.org`. Caddy fetches the
+  certificate from Let's Encrypt and keeps it in the `caddy-data` volume. `TAGEBUCH_PORT=127.0.0.1:8093` keeps
+  the plain HTTP port off the network.
+- Your own reverse proxy (nginx, Traefik, …) in front of port 8093. It must pass on `Host` and set
+  `X-Forwarded-Proto: https`, otherwise the login cookie is not marked Secure. Recordings can be large: allow
+  request bodies up to `TAGEBUCH_MAX_UPLOAD_MB` (nginx: `client_max_body_size 200m;`).
+- Without a public domain, through [Tailscale](https://tailscale.com): with MagicDNS and HTTPS enabled for the
+  tailnet, `tailscale serve --bg 8093` on the server makes the app available at
+  `https://<machine>.<tailnet>.ts.net` to every device in the tailnet, including the phone with the Tailscale
+  app. `tailscale serve reset` stops it.
+
+Then open the page in the phone's browser and “Add to Home Screen”.
 
 **Your own services instead of the bundled ones:** set the address in `.env` and remove the service from
 `COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Services) and
@@ -107,6 +120,25 @@ many cores the two services take (default 4).
 
 With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `latest-cpu`,
 `WHISPER__INFERENCE_DEVICE` set to `cuda`, `WHISPER__COMPUTE_TYPE` to `float16`, and give both services the GPU.
+
+## Testing on a phone
+
+`scripts/dev-phone.sh` makes a diary running on your machine (port 8093, e.g. from `scripts/dev-local.sh`)
+reachable from a phone over HTTPS with `tailscale serve`, or explains the alternatives when Tailscale is
+missing. Then, on an iPhone (Safari) and an Android phone (Chrome):
+
+- [ ] Log in, record about 30 seconds with a pause in between, stop: “Saved”, and the entry reaches review
+      with a sensible transcript. The level ring moves while recording.
+- [ ] Play the recording back on the entry page.
+- [ ] Upload an existing recording (iPhone: a Voice Memo, `.m4a`).
+- [ ] Offline queue: switch on airplane mode, record, stop – “Saved on the phone”. Switch airplane mode off: the
+      recording is uploaded by itself (or with “Send now”); also once with the app closed in between.
+- [ ] Add to Home Screen (iPhone: Share → “Add to Home Screen”; Android: menu → “Install app”), start it from
+      there: it opens without browser bars and the microphone works. On the iPhone the home screen app keeps
+      its own login and waiting recordings, separate from Safari.
+- [ ] Deny the microphone once: the app explains how to allow it.
+- [ ] Lock the screen during a recording and unlock again: note whether the recording goes on, stops with what
+      was recorded so far, or is lost – phones may cut the microphone off in the background.
 
 ## Development
 
