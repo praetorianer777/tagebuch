@@ -1,17 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { useDeferredValue } from 'react'
 import { useSearchParams } from 'react-router'
-import { api } from '../api/client'
+import { type Scope, api } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
+import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
 import { moods } from '../lib/labels'
 
-export function Journal({ scope }: { scope: 'mine' | 'family' }) {
+export function Journal({ scope }: { scope: Scope }) {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const mood = params.get('mood') ?? ''
   const family = params.get('family') ?? ''
+  const person = params.get('person') ?? ''
   const query = useDeferredValue(q)
 
   const set = (key: string, value: string) =>
@@ -28,6 +30,7 @@ export function Journal({ scope }: { scope: 'mine' | 'family' }) {
   if (query) filter.q = query
   if (mood) filter.mood = mood
   if (family) filter.family = family
+  if (person) filter.person = person
   const list = useQuery({
     queryKey: ['entries', 'journal', filter],
     queryFn: ({ signal }) => api.entries(filter, signal),
@@ -43,6 +46,7 @@ export function Journal({ scope }: { scope: 'mine' | 'family' }) {
 
   return (
     <section className="space-y-4">
+      <JournalTabs scope={scope} current="entries" />
       <h1 className="text-2xl font-semibold">{scope === 'family' ? t.journal.family : t.journal.mine}</h1>
       {scope === 'family' && <p className="text-sm text-stone-600 dark:text-stone-400">{t.journal.familyHint}</p>}
       <input
@@ -54,6 +58,17 @@ export function Journal({ scope }: { scope: 'mine' | 'family' }) {
         className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900"
       />
       <div className="flex flex-wrap gap-2">
+        {person && (
+          <button
+            type="button"
+            aria-label={t.people.removeFilter(person)}
+            className={`${chip(true)} inline-flex items-center gap-2`}
+            onClick={() => set('person', '')}
+          >
+            {t.people.filter(person)}
+            <span aria-hidden="true">✕</span>
+          </button>
+        )}
         {moods.map((m) => (
           <button
             key={m.value}
@@ -77,7 +92,11 @@ export function Journal({ scope }: { scope: 'mine' | 'family' }) {
       {list.isError && <p role="alert">{t.common.loadFailed(list.error.message)}</p>}
       {list.isSuccess && list.data.length === 0 && (
         <p className="text-stone-600 dark:text-stone-400">
-          {q || mood || family ? t.journal.noMatch : scope === 'family' ? t.journal.noneShared : t.journal.none}
+          {q || mood || family || person
+            ? t.journal.noMatch
+            : scope === 'family'
+              ? t.journal.noneShared
+              : t.journal.none}
         </p>
       )}
       <div className="space-y-3">

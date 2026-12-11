@@ -331,6 +331,113 @@ func TestPrivateAndShared(t *testing.T) {
 	o.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
 }
 
+func TestPersons(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+
+	entry := func(c *client, clientID string, shared, confirm bool, persons ...store.Person) {
+		t.Helper()
+		var created store.Entry
+		c.upload(clientID, webm, http.StatusCreated, &created)
+		e.work()
+		path := fmt.Sprintf("/api/entries/%d", created.ID)
+		var got store.Entry
+		c.call("GET", path, nil, http.StatusOK, &got)
+		if persons == nil {
+			persons = got.Persons
+		}
+		in := store.EntryInput{Title: got.Title, Text: got.Text, Mood: "positive", Shared: shared, Persons: persons}
+		c.call("PUT", path, in, http.StatusOK, nil)
+		if confirm {
+			c.call("POST", path+"/confirm", nil, http.StatusOK, nil)
+		}
+	}
+	persons := func(c *client, scope string) map[string]store.PersonCount {
+		t.Helper()
+		var list []store.PersonCount
+		c.call("GET", "/api/persons?scope="+scope, nil, http.StatusOK, &list)
+		out := map[string]store.PersonCount{}
+		for _, p := range list {
+			out[strings.ToLower(p.Name)+"/"+p.Relation] = p
+		}
+		if len(out) != len(list) {
+			t.Fatalf("%s: duplicate groups: %+v", scope, list)
+		}
+		return out
+	}
+	count := func(c *client, query string) int {
+		t.Helper()
+		var list []store.Entry
+		c.call("GET", "/api/entries?"+query, nil, http.StatusOK, &list)
+		return len(list)
+	}
+
+	// The fake model finds "Uroma Gertrud" (Gertrud) and "Lena".
+	entry(o, "o-shared", true, true)
+	entry(o, "o-unconfirmed", true, false, store.Person{Mention: "Sam", Relation: "brother"})
+	entry(o, "o-private", false, true, store.Person{Mention: "Pia", Relation: "sister"})
+	entry(admin, "a-1", false, true,
+		store.Person{Mention: "Uroma", Name: "gertrud", Relation: "great-grandmother"},
+		store.Person{Mention: "Lena", Name: "Lena", Relation: "daughter"})
+	entry(admin, "a-draft", false, false, store.Person{Mention: "Dora", Relation: "aunt"})
+
+	mine := persons(admin, "mine")
+	if len(mine) != 2 || mine["gertrud/great-grandmother"].Count != 1 || mine["lena/daughter"].Count != 1 {
+		t.Fatalf("admin's own persons: %+v", mine)
+	}
+	if mine["gertrud/great-grandmother"].Latest != "2026-12-11T12:42:05Z" {
+		t.Fatalf("latest: %+v", mine["gertrud/great-grandmother"])
+	}
+	family := persons(admin, "family")
+	if len(family) != 2 || family["gertrud/great-grandmother"].Count != 1 || family["lena/unknown"].Count != 1 {
+		t.Fatalf("family persons before sharing: %+v", family)
+	}
+	if own := persons(o, "mine"); len(own) != 3 || own["pia/sister"].Count != 1 || own["sam/brother"].Count != 0 {
+		t.Fatalf("oma's own persons: %+v", own)
+	}
+
+	var list []store.Entry
+	admin.call("GET", "/api/entries?status=confirmed", nil, http.StatusOK, &list)
+	in := store.EntryInput{Title: list[0].Title, Text: list[0].Text, Mood: list[0].Mood, Shared: true,
+		Persons: list[0].Persons}
+	admin.call("PUT", fmt.Sprintf("/api/entries/%d", list[0].ID), in, http.StatusOK, nil)
+
+	// Same name in another case groups together; another relation does not.
+	family = persons(o, "family")
+	if len(family) != 3 || family["gertrud/great-grandmother"].Count != 2 || family["lena/daughter"].Count != 1 ||
+		family["lena/unknown"].Count != 1 {
+		t.Fatalf("family persons: %+v", family)
+	}
+	var ranked []store.PersonCount
+	o.call("GET", "/api/persons?scope=family", nil, http.StatusOK, &ranked)
+	if !strings.EqualFold(ranked[0].Name, "gertrud") || ranked[1].Relation != "daughter" {
+		t.Fatalf("order: %+v", ranked)
+	}
+
+	for query, want := range map[string]int{
+		"scope=family&person=GERTRUD":               2,
+		"scope=family&person=uroma":                 1,
+		"scope=family&person=gertrud&mood=negative": 0,
+		"scope=family&person=Pia":                   0,
+		"scope=family&person=Sam":                   0,
+		"person=Pia":                                0,
+		"person=Sam":                                0,
+		"person=Dora":                               1,
+		"person=Dora&status=confirmed":              0,
+		"person=Gert":                               0,
+	} {
+		if got := count(admin, query); got != want {
+			t.Errorf("admin %s: %d entries, want %d", query, got, want)
+		}
+	}
+	if got := count(o, "person=pia&status=confirmed"); got != 1 {
+		t.Errorf("oma's own person filter: %d entries", got)
+	}
+}
+
 func TestAccounts(t *testing.T) {
 	e := newEnv(t)
 	admin := e.login("admin", "geheim123")

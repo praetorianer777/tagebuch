@@ -60,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/entries/{id}", s.updateEntry)
 			r.Delete("/entries/{id}", s.deleteEntry)
 			r.Get("/entries/{id}/audio", s.audio)
+			r.Get("/persons", s.listPersons)
 			r.Post("/entries/{id}/confirm", s.confirm)
 			r.Post("/entries/{id}/process", s.process)
 			r.Get("/export", s.export)
