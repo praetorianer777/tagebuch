@@ -23,6 +23,22 @@ export interface UserInput {
   isAdmin: boolean
 }
 
+export interface Setting {
+  name: string
+  value: string
+  default: string
+  overridden: boolean
+  secret: boolean
+  set: boolean
+  defaultSet: boolean
+}
+
+export interface TestResult {
+  ok: boolean
+  detail: string
+  seconds: number
+}
+
 export interface AuthState {
   loggedIn: boolean
   user?: User
@@ -101,6 +117,9 @@ export const api = {
   createUser: (input: UserInput) => request<User>('POST', '/api/users', input),
   updateUser: (id: number, input: UserInput) => request<User>('PUT', `/api/users/${id}`, input),
   deleteUser: (id: number) => request<{ deletedEntries: number }>('DELETE', `/api/users/${id}`),
+  settings: (signal?: AbortSignal) => request<Setting[]>('GET', '/api/settings', undefined, signal),
+  updateSettings: (changes: Record<string, string | null>) => request<Setting[]>('PUT', '/api/settings', changes),
+  testService: (service: 'stt' | 'llm') => request<TestResult>('POST', `/api/settings/test/${service}`),
   status: (signal?: AbortSignal) =>
     request<{ counts: Record<Status, number> }>('GET', '/api/status', undefined, signal),
   entries: (params: Record<string, string>, signal?: AbortSignal) =>

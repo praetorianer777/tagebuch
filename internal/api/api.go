@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/praetorianer777/tagebuch/internal/archive"
+	"github.com/praetorianer777/tagebuch/internal/services"
 	"github.com/praetorianer777/tagebuch/internal/store"
 )
 
@@ -25,6 +26,7 @@ const cookieName = "tagebuch_session"
 type Server struct {
 	Store     *store.Store
 	Archive   archive.Archive
+	Services  *services.Manager
 	MaxUpload int64
 	Frontend  fs.FS
 	Log       *slog.Logger
@@ -64,6 +66,9 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/users", s.createUser)
 				r.Put("/users/{id}", s.updateUser)
 				r.Delete("/users/{id}", s.deleteUser)
+				r.Get("/settings", s.listSettings)
+				r.Put("/settings", s.updateSettings)
+				r.Post("/settings/test/{service}", s.testSettings)
 			})
 		})
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })

@@ -16,8 +16,8 @@ export default defineConfig({
       manifest: {
         name: 'Tagebuch',
         short_name: 'Tagebuch',
-        description: 'Gesprochenes Tagebuch',
-        lang: 'de',
+        description: 'Spoken diary',
+        lang: 'en',
         theme_color: '#1c1917',
         background_color: '#fafaf9',
         display: 'standalone',

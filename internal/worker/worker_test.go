@@ -85,7 +85,7 @@ func TestBadAnswerFailsAndRetryClassifiesAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, _ = st.Entry(ctx, id)
-	if e.Status != store.StatusReview || len(e.Persons) != 1 || e.Persons[0].Relation != "mutter" {
+	if e.Status != store.StatusReview || len(e.Persons) != 1 || e.Persons[0].Relation != "mother" {
 		t.Fatalf("after retry: %+v", e)
 	}
 }

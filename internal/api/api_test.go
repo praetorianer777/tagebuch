@@ -20,6 +20,7 @@ import (
 	"github.com/praetorianer777/tagebuch/internal/ai"
 	"github.com/praetorianer777/tagebuch/internal/archive"
 	"github.com/praetorianer777/tagebuch/internal/db"
+	"github.com/praetorianer777/tagebuch/internal/services"
 	"github.com/praetorianer777/tagebuch/internal/store"
 	"github.com/praetorianer777/tagebuch/internal/worker"
 )
@@ -70,8 +71,21 @@ func newEnv(t *testing.T) *env {
 	arch := archive.Archive{Root: filepath.Join(dir, "journal")}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	w := worker.New(st, arch.Path, fakeSTT{text: "Heute hat mir Uroma Gertrud das Fotoalbum gezeigt."}, fakeLLM{}, log)
+	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer geheim" {
+			http.Error(w, "no key", http.StatusUnauthorized)
+			return
+		}
+		content := `{"title":"Cake","mood":"positive","family":true,"persons":[]}`
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": content}})
+	}))
+	t.Cleanup(llm.Close)
+	svc := &services.Manager{Store: st, Defaults: map[string]string{
+		services.STTURL: "http://127.0.0.1:1", services.STTModel: "whisper", services.LLMAPI: "ollama",
+		services.LLMURL: llm.URL, services.LLMModel: "qwen", services.LLMKey: "geheim",
+	}}
 	s := &Server{
-		Store: st, Archive: arch, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		Store: st, Archive: arch, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
 		Frontend: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}
 	srv := httptest.NewServer(s.Handler())
@@ -196,17 +210,17 @@ func TestRecordReviewConfirm(t *testing.T) {
 	if got.Status != store.StatusReview || got.Mood != "positive" || !got.Family || got.SuggestedMood != "positive" {
 		t.Fatalf("after work: %+v", got)
 	}
-	if len(got.Persons) != 2 || got.Persons[0].Relation != "urgrossmutter" || got.Persons[0].Name != "Gertrud" ||
-		got.Persons[1].Relation != "unbekannt" {
+	if len(got.Persons) != 2 || got.Persons[0].Relation != "great-grandmother" || got.Persons[0].Name != "Gertrud" ||
+		got.Persons[1].Relation != "unknown" {
 		t.Fatalf("persons: %+v", got.Persons)
 	}
 
 	in := store.EntryInput{Title: got.Title, Text: got.Text, Mood: "informative", Family: true, Persons: []store.Person{
-		got.Persons[0], {Mention: "Lena", Name: "Lena", Relation: "tochter"},
+		got.Persons[0], {Mention: "Lena", Name: "Lena", Relation: "daughter"},
 	}}
 	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), in, http.StatusOK, nil)
 	bad := in
-	bad.Persons = []store.Person{{Mention: "Lena", Relation: "tochterx"}}
+	bad.Persons = []store.Person{{Mention: "Lena", Relation: "daughterx"}}
 	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, nil)
 
 	var confirmed store.Entry
@@ -219,8 +233,8 @@ func TestRecordReviewConfirm(t *testing.T) {
 		t.Fatalf("markdown files: %v %v", md, err)
 	}
 	b, _ := os.ReadFile(md[0])
-	for _, want := range []string{"stimmung: informativ", "beziehung: tochter", "Uroma Gertrud", "# Fotoalbum bei Oma",
-		`autor: "admin"`, "geteilt: false"} {
+	for _, want := range []string{"mood: informative", "relation: daughter", "Uroma Gertrud", "# Fotoalbum bei Oma",
+		`author: "admin"`, "shared: false"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("markdown lacks %q:\n%s", want, b)
 		}
@@ -339,6 +353,63 @@ func TestAccounts(t *testing.T) {
 	admin.call("PUT", fmt.Sprintf("/api/users/%d", ben.ID),
 		store.UserInput{DisplayName: "Ben", Password: "zurückgesetzt"}, http.StatusOK, nil)
 	other.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+}
+
+func TestSettings(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "lang genug"}, http.StatusCreated, nil)
+	e.login("ben", "lang genug").call("GET", "/api/settings", nil, http.StatusForbidden, nil)
+
+	find := func(list []services.Setting, name string) services.Setting {
+		for _, s := range list {
+			if s.Name == name {
+				return s
+			}
+		}
+		t.Fatalf("no setting %s in %+v", name, list)
+		return services.Setting{}
+	}
+	var list []services.Setting
+	admin.call("GET", "/api/settings", nil, http.StatusOK, &list)
+	if key := find(list, services.LLMKey); key.Value != "" || key.Default != "" || !key.Set || key.Overridden {
+		t.Fatalf("secret leaked or wrong: %+v", key)
+	}
+	var res services.TestResult
+	admin.call("POST", "/api/settings/test/llm", nil, http.StatusOK, &res)
+	if !res.OK || !strings.Contains(res.Detail, "Cake") {
+		t.Fatalf("llm test: %+v", res)
+	}
+	admin.call("POST", "/api/settings/test/stt", nil, http.StatusOK, &res)
+	if res.OK {
+		t.Fatalf("stt test against a closed port passed: %+v", res)
+	}
+
+	wrong, model := "falsch", "llama"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMKey: &wrong, services.LLMModel: &model},
+		http.StatusOK, &list)
+	if m := find(list, services.LLMModel); m.Value != "llama" || m.Default != "qwen" || !m.Overridden {
+		t.Fatalf("model: %+v", m)
+	}
+	admin.call("POST", "/api/settings/test/llm", nil, http.StatusOK, &res)
+	if res.OK {
+		t.Fatalf("wrong key still works: %+v", res)
+	}
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMKey: nil}, http.StatusOK, &list)
+	if key := find(list, services.LLMKey); key.Overridden || !key.Set {
+		t.Fatalf("key after reset: %+v", key)
+	}
+	admin.call("POST", "/api/settings/test/llm", nil, http.StatusOK, &res)
+	if !res.OK {
+		t.Fatalf("after reset: %+v", res)
+	}
+
+	bad := "gemini"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMAPI: &bad}, http.StatusBadRequest, nil)
+	badURL := "ftp://x"
+	admin.call("PUT", "/api/settings", map[string]*string{services.STTURL: &badURL}, http.StatusBadRequest, nil)
+	admin.call("PUT", "/api/settings", map[string]*string{"nope": &bad}, http.StatusBadRequest, nil)
+	admin.call("POST", "/api/settings/test/nope", nil, http.StatusBadRequest, nil)
 }
 
 func TestSPAFallback(t *testing.T) {
