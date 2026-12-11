@@ -249,11 +249,7 @@ func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	client := c.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	if err := doJSON(client, req, &res); err != nil {
+	if err := doJSON(c.client(), req, &res); err != nil {
 		return Result{}, fmt.Errorf("classification: %w", err)
 	}
 	content := res.Message.Content

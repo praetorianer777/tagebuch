@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/praetorianer777/tagebuch/internal/ai"
@@ -42,6 +43,8 @@ type Manager struct {
 	Store    *store.Store
 	Defaults map[string]string
 	Client   *http.Client
+
+	pulling atomic.Bool
 }
 
 // Setting is one setting as an admin sees it. Secrets have empty Value and
