@@ -24,8 +24,10 @@ const cookieName = "tagebuch_session"
 
 // Server holds what the handlers need.
 type Server struct {
-	Store     *store.Store
-	Archive   archive.Archive
+	Store   *store.Store
+	Archive archive.Archive
+	// DataDir holds the database; backups put their snapshot there.
+	DataDir   string
 	Services  *services.Manager
 	MaxUpload int64
 	Frontend  fs.FS
@@ -60,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/entries/{id}/audio", s.audio)
 			r.Post("/entries/{id}/confirm", s.confirm)
 			r.Post("/entries/{id}/process", s.process)
+			r.Get("/export", s.export)
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
 				r.Get("/users", s.listUsers)
@@ -69,6 +72,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/settings", s.listSettings)
 				r.Put("/settings", s.updateSettings)
 				r.Post("/settings/test/{service}", s.testSettings)
+				r.Get("/backup", s.backup)
 			})
 		})
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })

@@ -297,6 +297,56 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 	return list, err
 }
 
+// AllEntries returns every entry of the user, oldest recording first,
+// without the limit of ListEntries.
+func (s *Store) AllEntries(ctx context.Context, userID int64) ([]Entry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.user_id = ?
+		ORDER BY e.recorded_at, e.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Entry{}
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// One query by owner instead of an IN list, which could exceed SQLite's
+	// variable limit for a long diary.
+	prows, err := s.db.QueryContext(ctx, `SELECT p.entry_id, p.mention, p.name, p.relation FROM entry_persons p
+		JOIN entries e ON e.id = p.entry_id WHERE e.user_id = ? ORDER BY p.entry_id, p.position`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer prows.Close()
+	persons := map[int64][]Person{}
+	for prows.Next() {
+		var id int64
+		var p Person
+		if err := prows.Scan(&id, &p.Mention, &p.Name, &p.Relation); err != nil {
+			return nil, err
+		}
+		persons[id] = append(persons[id], p)
+	}
+	for i := range list {
+		list[i].Persons = append(list[i].Persons, persons[list[i].ID]...)
+	}
+	return list, prows.Err()
+}
+
+// SnapshotTo writes a consistent copy of the whole database to path, which
+// must not exist yet. It works while other connections write.
+func (s *Store) SnapshotTo(ctx context.Context, path string) error {
+	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path)
+	return err
+}
+
 // NextWork returns the oldest entry of any user waiting for transcription
 // or classification, or ErrNotFound.
 func (s *Store) NextWork(ctx context.Context) (Entry, error) {
