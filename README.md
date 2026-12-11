@@ -15,7 +15,8 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
 
 Several people: everyone has their own account and diary. Entries are private – admins do not see them either –
 and can be shared with the family one by one; confirmed shared entries of all accounts appear under “Family”.
-An admin creates the accounts in the app (⚙ top right).
+An admin creates the accounts in the app (⚙ top right). The “People” tab of the diary and family views lists
+everyone mentioned, with a link to all entries about them – say, every entry where great-grandma Gertrud appears.
 
 The interface is in English and German; the language can be switched on the login page and in the account
 settings. Under the hood everything is English – stored values, the classification prompt, the Markdown files –
@@ -27,13 +28,27 @@ Only one entry is processed at a time, so a server without a graphics card stays
 
 Everything lives in the data directory:
 
-- `tagebuch.db` – SQLite, the app's index
+- `tagebuch.db` – SQLite, the app's index, including the reminder subscriptions and the push key pair
 - `journal/<account>/<year>/<date>_<time>_<random>.webm` – the recording
 - `journal/<account>/<year>/<date>_<time>_<random>.md` – confirmed entries as Markdown with YAML front matter
   (author, mood, family, shared, people with relation), readable without this app
 
 The mood values (`positive`, `negative`, `informative`) are the same as for stories in GoTree, so a later
 hand-over needs no conversion.
+
+## Backup
+
+- **Download my diary** (account page, everyone): a ZIP of your own entries – each recording with a Markdown
+  file (also for entries not confirmed yet) and `entries.json` with all fields. Entries others shared with you
+  are not included; they belong to their authors.
+- **Full backup** (account page, admins only): a ZIP with a consistent copy of `tagebuch.db` and the whole
+  `journal/` folder of all accounts, laid out like the data directory.
+- The same full backup from the command line, also while the server runs:
+  `docker compose exec tagebuch tagebuch backup /data/backup.zip` (outside Docker: `tagebuch backup file.zip`
+  with the same `TAGEBUCH_DATA_DIR`). Move the file out of `data/` afterwards.
+
+To restore a full backup: `docker compose stop tagebuch`, empty `data/` (including `tagebuch.db-wal` and
+`tagebuch.db-shm`), unpack the ZIP into it, `sudo chown -R 1000 data`, then `docker compose start tagebuch`.
 
 ## Running it
 
@@ -51,13 +66,43 @@ On the first start speaches and Ollama download their models (several GB togethe
 `docker compose up -d --build` in the repository (with `COMPOSE_PROFILES=stt,llm` in `.env`); there,
 `docker compose exec ollama ollama pull qwen3.5:4b` fetches the language model.
 
-Phones only allow the microphone on HTTPS pages: put a reverse proxy with a certificate in front, which sets
-`X-Forwarded-Proto: https`. Then open the page in the phone's browser and “Add to Home Screen”.
+Passwords are changed in the app (⚙); admins can set a new one for any account there. If the only admin is
+locked out:
+
+```bash
+docker compose exec tagebuch tagebuch reset-password <username>
+```
+
+prints a new random password for that account and logs out all its devices.
+
+**HTTPS:** phones only allow the microphone on HTTPS pages. Three ways to get there:
+
+- The bundled Caddy, for a domain that points at the server with ports 80 and 443 open to the internet: in
+  `.env` add `https` to `COMPOSE_PROFILES` and set `TAGEBUCH_DOMAIN=tagebuch.example.org`. Caddy fetches the
+  certificate from Let's Encrypt and keeps it in the `caddy-data` volume. `TAGEBUCH_PORT=127.0.0.1:8093` keeps
+  the plain HTTP port off the network.
+- Your own reverse proxy (nginx, Traefik, …) in front of port 8093. It must pass on `Host` and set
+  `X-Forwarded-Proto: https`, otherwise the login cookie is not marked Secure. Recordings can be large: allow
+  request bodies up to `TAGEBUCH_MAX_UPLOAD_MB` (nginx: `client_max_body_size 200m;`).
+- Without a public domain, through [Tailscale](https://tailscale.com): with MagicDNS and HTTPS enabled for the
+  tailnet, `tailscale serve --bg 8093` on the server makes the app available at
+  `https://<machine>.<tailnet>.ts.net` to every device in the tailnet, including the phone with the Tailscale
+  app. `tailscale serve reset` stops it.
+
+Then open the page in the phone's browser and “Add to Home Screen”.
+
+**Daily reminder:** in the account settings everyone can turn on a notification per device at a time of their
+choice; it is skipped on days something was already recorded. It is a Web Push notification, so it needs HTTPS as
+well, and the server must be able to reach the browsers' push services (Google, Mozilla, Apple) on the internet.
+iPhones and iPads (iOS 16.4 or newer) only allow it for the app added to the home screen and opened from there,
+not in Safari itself. The server creates its push key pair (VAPID) on the first start and keeps it in
+`tagebuch.db`; if the database is replaced by one without it, every device has to turn the reminder on again.
 
 **Your own services instead of the bundled ones:** set the address in `.env` and remove the service from
 `COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Services) and
 test the connection there; those settings win over `.env`, an empty field goes back to the `.env` value.
-API keys are never shown again once saved.
+API keys are never shown again once saved. With Ollama, the page also shows whether the model is on the server and
+can download it there, so `ollama pull` is not needed.
 
 - Transcription: any service with an OpenAI-compatible `/v1/audio/transcriptions` – your own speaches or
   whisper.cpp server, or OpenAI itself:
@@ -93,11 +138,30 @@ API keys are never shown again once saved.
 Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
 wrong on short recordings.
 
-`COMPOSE_PROFILES` (`stt`, `llm`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
+`COMPOSE_PROFILES` (`stt`, `llm`, `https`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
 many cores the two services take (default 4).
 
 With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `latest-cpu`,
 `WHISPER__INFERENCE_DEVICE` set to `cuda`, `WHISPER__COMPUTE_TYPE` to `float16`, and give both services the GPU.
+
+## Testing on a phone
+
+`scripts/dev-phone.sh` makes a diary running on your machine (port 8093, e.g. from `scripts/dev-local.sh`)
+reachable from a phone over HTTPS with `tailscale serve`, or explains the alternatives when Tailscale is
+missing. Then, on an iPhone (Safari) and an Android phone (Chrome):
+
+- [ ] Log in, record about 30 seconds with a pause in between, stop: “Saved”, and the entry reaches review
+      with a sensible transcript. The level ring moves while recording.
+- [ ] Play the recording back on the entry page.
+- [ ] Upload an existing recording (iPhone: a Voice Memo, `.m4a`).
+- [ ] Offline queue: switch on airplane mode, record, stop – “Saved on the phone”. Switch airplane mode off: the
+      recording is uploaded by itself (or with “Send now”); also once with the app closed in between.
+- [ ] Add to Home Screen (iPhone: Share → “Add to Home Screen”; Android: menu → “Install app”), start it from
+      there: it opens without browser bars and the microphone works. On the iPhone the home screen app keeps
+      its own login and waiting recordings, separate from Safari.
+- [ ] Deny the microphone once: the app explains how to allow it.
+- [ ] Lock the screen during a recording and unlock again: note whether the recording goes on, stops with what
+      was recorded so far, or is lost – phones may cut the microphone off in the background.
 
 ## Development
 

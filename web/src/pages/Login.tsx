@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../api/client'
 import { LanguageSelect, useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
+import { field, primary } from '../lib/ui'
 
 export function Login() {
   const { t } = useI18n()
@@ -19,14 +21,12 @@ export function Login() {
     e.preventDefault()
     login.mutate()
   }
-  const field =
-    'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-lg dark:border-stone-700 dark:bg-stone-900'
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
-      <h1 className="mb-6 text-center text-3xl font-semibold">Tagebuch</h1>
+      <h1 className="mb-8 text-center font-display text-4xl font-semibold">Tagebuch</h1>
       <form onSubmit={submit} className="space-y-4">
         <label className="block">
-          <span className="mb-1 block text-sm text-stone-600 dark:text-stone-400">{t.login.username}</span>
+          <span className="mb-1 block text-sm font-medium text-muted">{t.login.username}</span>
           <input
             autoComplete="username"
             autoCapitalize="none"
@@ -37,7 +37,7 @@ export function Login() {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-sm text-stone-600 dark:text-stone-400">{t.login.password}</span>
+          <span className="mb-1 block text-sm font-medium text-muted">{t.login.password}</span>
           <input
             type="password"
             autoComplete="current-password"
@@ -48,15 +48,11 @@ export function Login() {
           />
         </label>
         {login.isError && (
-          <p role="alert" className="text-rose-700 dark:text-rose-400">
-            {login.error.message === 'wrong username or password' ? t.login.wrong : login.error.message}
+          <p role="alert" className="text-danger">
+            {errorText(t, login.error)}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={login.isPending}
-          className="w-full rounded-lg bg-stone-900 py-3 text-lg font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-stone-900"
-        >
+        <button type="submit" disabled={login.isPending} className={`${primary} w-full text-lg`}>
           {t.login.submit}
         </button>
       </form>

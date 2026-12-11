@@ -2,10 +2,62 @@
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
-html {
-  -webkit-tap-highlight-color: transparent;
+/* Semantic colours, chosen so that muted text stays at 4.5:1 or more and
+   borders of inputs at 3:1 or more on every surface in both schemes. */
+@theme static {
+  --font-display: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --color-canvas: #f7f9fc;
+  --color-surface: #ffffff;
+  --color-surface-2: #eef3f9;
+  --color-ink: #142033;
+  --color-muted: #4a5a70;
+  --color-line: #dfe6ef;
+  --color-line-strong: #7a8a9e;
+  --color-accent: #2f5f8f;
+  --color-accent-strong: #244c74;
+  --color-accent-soft: #e2ecf7;
+  --color-on-accent: #ffffff;
+  --color-danger: #be123c;
+  --color-success: #047857;
+  --color-warning: #92400e;
 }
 
-body {
-  padding-bottom: env(safe-area-inset-bottom);
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #0c1320;
+    --color-surface: #141d2d;
+    --color-surface-2: #1d2939;
+    --color-ink: #eef3f9;
+    --color-muted: #a3b1c4;
+    --color-line: #273449;
+    --color-line-strong: #6b7d96;
+    --color-accent: #8fb9e6;
+    --color-accent-strong: #aacdf0;
+    --color-accent-soft: #1c3352;
+    --color-on-accent: #0c1320;
+    --color-danger: #fb7185;
+    --color-success: #34d399;
+    --color-warning: #fbbf24;
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    accent-color: var(--color-accent);
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }

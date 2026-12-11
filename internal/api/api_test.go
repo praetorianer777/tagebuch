@@ -1,19 +1,24 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -47,6 +52,7 @@ type env struct {
 	t      *testing.T
 	srv    *httptest.Server
 	worker *worker.Worker
+	store  *store.Store
 	root   string
 }
 
@@ -85,12 +91,13 @@ func newEnv(t *testing.T) *env {
 		services.LLMURL: llm.URL, services.LLMModel: "qwen", services.LLMKey: "geheim",
 	}}
 	s := &Server{
-		Store: st, Archive: arch, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
-		Frontend: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
+		Store: st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		VAPIDPublicKey: "BTestKey",
+		Frontend:       fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, worker: w, root: arch.Root}
+	return &env{t: t, srv: srv, worker: w, store: st, root: arch.Root}
 }
 
 func (e *env) client() *client {
@@ -135,6 +142,17 @@ func (c *client) do(req *http.Request, want int, out any) {
 	}
 }
 
+// fail makes a request that must fail with the given status and error code.
+func (c *client) fail(method, path string, body any, want int, code string) errorBody {
+	c.e.t.Helper()
+	var got errorBody
+	c.call(method, path, body, want, &got)
+	if got.Code != code || got.Error == "" {
+		c.e.t.Fatalf("%s %s: error %+v, want code %q", method, path, got, code)
+	}
+	return got
+}
+
 // A minimal WebM (EBML) header is enough for content sniffing.
 var webm = append([]byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0x82, 0x84, 'w', 'e', 'b', 'm'},
 	bytes.Repeat([]byte{0}, 600)...)
@@ -170,9 +188,10 @@ func (e *env) work() {
 func TestLoginRequired(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
-	c.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
-	c.call("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "falsch"},
-		http.StatusUnauthorized, nil)
+	c.fail("GET", "/api/entries", nil, http.StatusUnauthorized, "login_required")
+	c.fail("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "falsch"},
+		http.StatusUnauthorized, "wrong_credentials")
+	c.fail("POST", "/api/auth/login", nil, http.StatusBadRequest, "invalid_json")
 	c.call("POST", "/api/auth/login", map[string]string{"username": "Admin", "password": "geheim123"}, http.StatusOK, nil)
 	var state struct {
 		LoggedIn bool       `json:"loggedIn"`
@@ -200,9 +219,18 @@ func TestRecordReviewConfirm(t *testing.T) {
 	if again.ID != created.ID {
 		t.Fatalf("repeated upload created entry %d, want %d", again.ID, created.ID)
 	}
-	c.upload("c-2", []byte("not audio at all"), http.StatusUnsupportedMediaType, nil)
+	var unsupported errorBody
+	c.upload("c-2", []byte("not audio at all"), http.StatusUnsupportedMediaType, &unsupported)
+	if unsupported.Code != "unsupported_audio" {
+		t.Fatalf("unsupported upload: %+v", unsupported)
+	}
 
-	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), store.EntryInput{Text: "x"}, http.StatusConflict, nil)
+	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), store.EntryInput{Text: "x"}, http.StatusConflict,
+		"entry_processing")
+	c.fail("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusConflict, "not_in_review")
+	c.fail("GET", "/api/entries/999", nil, http.StatusNotFound, "not_found")
+	c.fail("GET", "/api/entries/abc", nil, http.StatusNotFound, "not_found")
+	c.fail("GET", "/api/nope", nil, http.StatusNotFound, "not_found")
 
 	e.work()
 	var got store.Entry
@@ -221,7 +249,12 @@ func TestRecordReviewConfirm(t *testing.T) {
 	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), in, http.StatusOK, nil)
 	bad := in
 	bad.Persons = []store.Person{{Mention: "Lena", Relation: "daughterx"}}
-	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, nil)
+	res := c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_relation")
+	if res.Params["relation"] != "daughterx" {
+		t.Fatalf("params: %+v", res.Params)
+	}
+	bad.Persons, bad.Mood = nil, "happy"
+	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_mood")
 
 	var confirmed store.Entry
 	c.call("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusOK, &confirmed)
@@ -242,13 +275,13 @@ func TestRecordReviewConfirm(t *testing.T) {
 
 	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/entries/%d/audio", e.srv.URL, created.ID), nil)
 	req.Header.Set("Range", "bytes=0-3")
-	res, err := c.http.Do(req)
+	audio, err := c.http.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusPartialContent || res.Header.Get("Content-Type") != "audio/webm" {
-		t.Fatalf("audio: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	audio.Body.Close()
+	if audio.StatusCode != http.StatusPartialContent || audio.Header.Get("Content-Type") != "audio/webm" {
+		t.Fatalf("audio: %d %s", audio.StatusCode, audio.Header.Get("Content-Type"))
 	}
 
 	var list []store.Entry
@@ -271,7 +304,7 @@ func TestPrivateAndShared(t *testing.T) {
 	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
 		http.StatusCreated, &oma)
 	o := e.login("oma", "kuchen123")
-	o.call("GET", "/api/users", nil, http.StatusForbidden, nil)
+	o.fail("GET", "/api/users", nil, http.StatusForbidden, "admins_only")
 
 	var entry store.Entry
 	o.upload("o-1", webm, http.StatusCreated, &entry)
@@ -289,7 +322,11 @@ func TestPrivateAndShared(t *testing.T) {
 		t.Fatalf("admin sees others' entries: %+v", list)
 	}
 	o.upload("o-1", webm, http.StatusOK, nil)
-	admin.upload("o-1", webm, http.StatusConflict, nil)
+	var inUse errorBody
+	admin.upload("o-1", webm, http.StatusConflict, &inUse)
+	if inUse.Code != "client_id_in_use" {
+		t.Fatalf("foreign client id: %+v", inUse)
+	}
 
 	var got store.Entry
 	o.call("GET", path, nil, http.StatusOK, &got)
@@ -326,6 +363,113 @@ func TestPrivateAndShared(t *testing.T) {
 	o.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
 }
 
+func TestPersons(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+
+	entry := func(c *client, clientID string, shared, confirm bool, persons ...store.Person) {
+		t.Helper()
+		var created store.Entry
+		c.upload(clientID, webm, http.StatusCreated, &created)
+		e.work()
+		path := fmt.Sprintf("/api/entries/%d", created.ID)
+		var got store.Entry
+		c.call("GET", path, nil, http.StatusOK, &got)
+		if persons == nil {
+			persons = got.Persons
+		}
+		in := store.EntryInput{Title: got.Title, Text: got.Text, Mood: "positive", Shared: shared, Persons: persons}
+		c.call("PUT", path, in, http.StatusOK, nil)
+		if confirm {
+			c.call("POST", path+"/confirm", nil, http.StatusOK, nil)
+		}
+	}
+	persons := func(c *client, scope string) map[string]store.PersonCount {
+		t.Helper()
+		var list []store.PersonCount
+		c.call("GET", "/api/persons?scope="+scope, nil, http.StatusOK, &list)
+		out := map[string]store.PersonCount{}
+		for _, p := range list {
+			out[strings.ToLower(p.Name)+"/"+p.Relation] = p
+		}
+		if len(out) != len(list) {
+			t.Fatalf("%s: duplicate groups: %+v", scope, list)
+		}
+		return out
+	}
+	count := func(c *client, query string) int {
+		t.Helper()
+		var list []store.Entry
+		c.call("GET", "/api/entries?"+query, nil, http.StatusOK, &list)
+		return len(list)
+	}
+
+	// The fake model finds "Uroma Gertrud" (Gertrud) and "Lena".
+	entry(o, "o-shared", true, true)
+	entry(o, "o-unconfirmed", true, false, store.Person{Mention: "Sam", Relation: "brother"})
+	entry(o, "o-private", false, true, store.Person{Mention: "Pia", Relation: "sister"})
+	entry(admin, "a-1", false, true,
+		store.Person{Mention: "Uroma", Name: "gertrud", Relation: "great-grandmother"},
+		store.Person{Mention: "Lena", Name: "Lena", Relation: "daughter"})
+	entry(admin, "a-draft", false, false, store.Person{Mention: "Dora", Relation: "aunt"})
+
+	mine := persons(admin, "mine")
+	if len(mine) != 2 || mine["gertrud/great-grandmother"].Count != 1 || mine["lena/daughter"].Count != 1 {
+		t.Fatalf("admin's own persons: %+v", mine)
+	}
+	if mine["gertrud/great-grandmother"].Latest != "2026-12-11T12:42:05Z" {
+		t.Fatalf("latest: %+v", mine["gertrud/great-grandmother"])
+	}
+	family := persons(admin, "family")
+	if len(family) != 2 || family["gertrud/great-grandmother"].Count != 1 || family["lena/unknown"].Count != 1 {
+		t.Fatalf("family persons before sharing: %+v", family)
+	}
+	if own := persons(o, "mine"); len(own) != 3 || own["pia/sister"].Count != 1 || own["sam/brother"].Count != 0 {
+		t.Fatalf("oma's own persons: %+v", own)
+	}
+
+	var list []store.Entry
+	admin.call("GET", "/api/entries?status=confirmed", nil, http.StatusOK, &list)
+	in := store.EntryInput{Title: list[0].Title, Text: list[0].Text, Mood: list[0].Mood, Shared: true,
+		Persons: list[0].Persons}
+	admin.call("PUT", fmt.Sprintf("/api/entries/%d", list[0].ID), in, http.StatusOK, nil)
+
+	// Same name in another case groups together; another relation does not.
+	family = persons(o, "family")
+	if len(family) != 3 || family["gertrud/great-grandmother"].Count != 2 || family["lena/daughter"].Count != 1 ||
+		family["lena/unknown"].Count != 1 {
+		t.Fatalf("family persons: %+v", family)
+	}
+	var ranked []store.PersonCount
+	o.call("GET", "/api/persons?scope=family", nil, http.StatusOK, &ranked)
+	if !strings.EqualFold(ranked[0].Name, "gertrud") || ranked[1].Relation != "daughter" {
+		t.Fatalf("order: %+v", ranked)
+	}
+
+	for query, want := range map[string]int{
+		"scope=family&person=GERTRUD":               2,
+		"scope=family&person=uroma":                 1,
+		"scope=family&person=gertrud&mood=negative": 0,
+		"scope=family&person=Pia":                   0,
+		"scope=family&person=Sam":                   0,
+		"person=Pia":                                0,
+		"person=Sam":                                0,
+		"person=Dora":                               1,
+		"person=Dora&status=confirmed":              0,
+		"person=Gert":                               0,
+	} {
+		if got := count(admin, query); got != want {
+			t.Errorf("admin %s: %d entries, want %d", query, got, want)
+		}
+	}
+	if got := count(o, "person=pia&status=confirmed"); got != 1 {
+		t.Errorf("oma's own person filter: %d entries", got)
+	}
+}
+
 func TestAccounts(t *testing.T) {
 	e := newEnv(t)
 	admin := e.login("admin", "geheim123")
@@ -334,17 +478,28 @@ func TestAccounts(t *testing.T) {
 	}
 	admin.call("GET", "/api/auth/state", nil, http.StatusOK, &me)
 
-	admin.call("POST", "/api/users", store.UserInput{Username: "Bad Name", Password: "lang genug"}, http.StatusBadRequest, nil)
-	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "kurz"}, http.StatusBadRequest, nil)
+	admin.fail("POST", "/api/users", store.UserInput{Username: "Bad Name", Password: "lang genug"}, http.StatusBadRequest,
+		"invalid_username")
+	short := admin.fail("POST", "/api/users", store.UserInput{Username: "ben", Password: "kurz"}, http.StatusBadRequest,
+		"password_too_short")
+	if short.Params["min"] != float64(store.MinPasswordLength) || strings.HasPrefix(short.Error, "invalid") {
+		t.Fatalf("short password: %+v", short)
+	}
 	var ben store.User
 	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "lang genug"}, http.StatusCreated, &ben)
-	admin.call("POST", "/api/users", store.UserInput{Username: "BEN", Password: "lang genug"}, http.StatusConflict, nil)
+	taken := admin.fail("POST", "/api/users", store.UserInput{Username: "BEN", Password: "lang genug"},
+		http.StatusConflict, "username_taken")
+	if taken.Params["username"] != "ben" {
+		t.Fatalf("taken: %+v", taken)
+	}
 
-	admin.call("PUT", fmt.Sprintf("/api/users/%d", me.User.ID), store.UserInput{DisplayName: "Steve"}, http.StatusConflict, nil)
-	admin.call("DELETE", fmt.Sprintf("/api/users/%d", me.User.ID), nil, http.StatusConflict, nil)
+	admin.fail("PUT", fmt.Sprintf("/api/users/%d", me.User.ID), store.UserInput{DisplayName: "Steve"},
+		http.StatusConflict, "last_admin")
+	admin.fail("DELETE", fmt.Sprintf("/api/users/%d", me.User.ID), nil, http.StatusConflict, "delete_self")
 
 	b := e.login("ben", "lang genug")
-	b.call("PUT", "/api/me/password", map[string]string{"current": "falsch", "new": "noch länger"}, http.StatusBadRequest, nil)
+	b.fail("PUT", "/api/me/password", map[string]string{"current": "falsch", "new": "noch länger"},
+		http.StatusBadRequest, "wrong_current_password")
 	b.call("PUT", "/api/me/password", map[string]string{"current": "lang genug", "new": "noch länger"}, http.StatusOK, nil)
 	b.call("GET", "/api/entries", nil, http.StatusOK, nil)
 	e.login("ben", "noch länger")
@@ -405,11 +560,17 @@ func TestSettings(t *testing.T) {
 	}
 
 	bad := "gemini"
-	admin.call("PUT", "/api/settings", map[string]*string{services.LLMAPI: &bad}, http.StatusBadRequest, nil)
-	badURL := "ftp://x"
-	admin.call("PUT", "/api/settings", map[string]*string{services.STTURL: &badURL}, http.StatusBadRequest, nil)
-	admin.call("PUT", "/api/settings", map[string]*string{"nope": &bad}, http.StatusBadRequest, nil)
-	admin.call("POST", "/api/settings/test/nope", nil, http.StatusBadRequest, nil)
+	choice := admin.fail("PUT", "/api/settings", map[string]*string{services.LLMAPI: &bad}, http.StatusBadRequest,
+		"setting_choice")
+	if choice.Params["name"] != services.LLMAPI || choice.Params["value"] != "gemini" {
+		t.Fatalf("choice: %+v", choice)
+	}
+	badURL, empty := "ftp://x", ""
+	admin.fail("PUT", "/api/settings", map[string]*string{services.STTURL: &badURL}, http.StatusBadRequest, "setting_url")
+	admin.fail("PUT", "/api/settings", map[string]*string{services.LLMModel: &empty}, http.StatusBadRequest,
+		"setting_empty")
+	admin.fail("PUT", "/api/settings", map[string]*string{"nope": &bad}, http.StatusBadRequest, "unknown_setting")
+	admin.fail("POST", "/api/settings/test/nope", nil, http.StatusBadRequest, "unknown_service")
 }
 
 func TestSPAFallback(t *testing.T) {
@@ -423,4 +584,262 @@ func TestSPAFallback(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(b), "Tagebuch") {
 		t.Fatalf("spa: %d %s", res.StatusCode, b)
 	}
+}
+
+func TestResetPassword(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	password, err := e.store.ResetPassword(context.Background(), "ADMIN")
+	if err != nil || len(password) < 12 {
+		t.Fatalf("reset: %q %v", password, err)
+	}
+	c.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+	e.login("admin", password)
+	if _, err := e.store.ResetPassword(context.Background(), "nobody"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown account: %v", err)
+	}
+}
+
+func (c *client) zip(path string) map[string][]byte {
+	c.e.t.Helper()
+	res, err := c.http.Get(c.e.srv.URL + path)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment") {
+		c.e.t.Fatalf("GET %s: %d %v %s", path, res.StatusCode, res.Header, b)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			c.e.t.Fatal(err)
+		}
+		files[f.Name], _ = io.ReadAll(rc)
+		rc.Close()
+	}
+	return files
+}
+
+func TestExportOnlyOwnEntries(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+	var shared store.Entry
+	o.upload("o-1", webm, http.StatusCreated, &shared)
+	var mine store.Entry
+	admin.upload("a-1", webm, http.StatusCreated, &mine)
+	e.work()
+	path := fmt.Sprintf("/api/entries/%d", shared.ID)
+	o.call("GET", path, nil, http.StatusOK, &shared)
+	o.call("PUT", path, store.EntryInput{Title: "Omas Geheimnis", Text: shared.Text, Mood: shared.Mood, Shared: true,
+		Persons: shared.Persons}, http.StatusOK, nil)
+	o.call("POST", path+"/confirm", nil, http.StatusOK, nil)
+	var family []store.Entry
+	admin.call("GET", "/api/entries?scope=family", nil, http.StatusOK, &family)
+	if len(family) != 1 {
+		t.Fatalf("shared entry not visible to admin: %+v", family)
+	}
+
+	e.client().call("GET", "/api/export", nil, http.StatusUnauthorized, nil)
+	files := admin.zip("/api/export")
+	var list []struct {
+		ID       int64  `json:"id"`
+		Status   string `json:"status"`
+		Audio    string `json:"audio"`
+		Markdown string `json:"markdown"`
+	}
+	if err := json.Unmarshal(files["entries.json"], &list); err != nil {
+		t.Fatalf("entries.json: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != mine.ID || list[0].Status != store.StatusReview {
+		t.Fatalf("export lists %+v, want only entry %d", list, mine.ID)
+	}
+	if !bytes.Equal(files[list[0].Audio], webm) {
+		t.Fatalf("recording %q missing or different", list[0].Audio)
+	}
+	if !strings.Contains(string(files[list[0].Markdown]), "Fotoalbum") {
+		t.Fatalf("markdown %q: %s", list[0].Markdown, files[list[0].Markdown])
+	}
+	if len(files) != 3 {
+		t.Fatalf("export has %d files, want 3", len(files))
+	}
+	for name, b := range files {
+		if strings.Contains(string(b), "Omas Geheimnis") || strings.Contains(name, "oma") {
+			t.Fatalf("oma's entry leaked into the admin's export: %s", name)
+		}
+	}
+
+	files = o.zip("/api/export")
+	if err := json.Unmarshal(files["entries.json"], &list); err != nil || len(list) != 1 || list[0].ID != shared.ID {
+		t.Fatalf("oma's export: %+v %v", list, err)
+	}
+}
+
+func TestBackup(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", Password: "kuchen123"}, http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+	o.call("GET", "/api/backup", nil, http.StatusForbidden, nil)
+	e.client().call("GET", "/api/backup", nil, http.StatusUnauthorized, nil)
+	o.upload("o-1", webm, http.StatusCreated, nil)
+
+	files := admin.zip("/api/backup")
+	recordings := 0
+	for name, b := range files {
+		if strings.HasPrefix(name, "journal/oma/") && bytes.Equal(b, webm) {
+			recordings++
+		}
+	}
+	if recordings != 1 {
+		t.Fatalf("backup has %d recordings of oma, want 1: %v", recordings, slices.Collect(maps.Keys(files)))
+	}
+	dbFile := filepath.Join(t.TempDir(), "restored.db")
+	if err := os.WriteFile(dbFile, files["tagebuch.db"], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.OpenExisting(context.Background(), dbFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	var users int
+	if err := conn.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil || users != 2 {
+		t.Fatalf("users in backup: %d, %v", users, err)
+	}
+	if _, err := db.OpenExisting(context.Background(), filepath.Join(t.TempDir(), "missing.db")); err == nil {
+		t.Fatal("OpenExisting created a missing database")
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(e.root), ".backup-*")); len(left) != 0 {
+		t.Fatalf("snapshot left behind: %v", left)
+	}
+}
+
+// fakeOllama knows the models in have and can pull "qwen"; any other pull
+// fails the way Ollama does for an unknown model.
+func fakeOllama(t *testing.T) *httptest.Server {
+	t.Helper()
+	var mu sync.Mutex
+	have := []string{"llama3:latest"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/tags":
+			models := []map[string]string{}
+			for _, m := range have {
+				models = append(models, map[string]string{"name": m, "model": m})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"models": models})
+		case "/api/pull":
+			var req struct {
+				Model string `json:"model"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			_, _ = fmt.Fprintln(w, `{"status":"pulling manifest"}`)
+			if req.Model != "qwen" {
+				_, _ = fmt.Fprintln(w, `{"error":"pull model manifest: file does not exist"}`)
+				return
+			}
+			_, _ = fmt.Fprintln(w, `{"status":"pulling abc","digest":"sha256:abc","total":200,"completed":50}`)
+			_, _ = fmt.Fprintln(w, `{"status":"pulling abc","digest":"sha256:abc","total":200,"completed":200}`)
+			_, _ = fmt.Fprintln(w, `{"status":"success"}`)
+			have = append(have, "qwen:latest")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (c *client) pull(want int) []pullLine {
+	c.e.t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, c.e.srv.URL+"/api/settings/pull", nil)
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != want {
+		b, _ := io.ReadAll(res.Body)
+		c.e.t.Fatalf("pull: status %d, want %d: %s", res.StatusCode, want, b)
+	}
+	if want != http.StatusOK {
+		return nil
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "application/x-ndjson" {
+		c.e.t.Fatalf("pull: content type %q", ct)
+	}
+	var lines []pullLine
+	dec := json.NewDecoder(res.Body)
+	for dec.More() {
+		var l pullLine
+		if err := dec.Decode(&l); err != nil {
+			c.e.t.Fatal(err)
+		}
+		lines = append(lines, l)
+	}
+	return lines
+}
+
+func TestModelPull(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "lang genug"}, http.StatusCreated, nil)
+	ben := e.login("ben", "lang genug")
+	ben.call("GET", "/api/settings/model", nil, http.StatusForbidden, nil)
+	ben.pull(http.StatusForbidden)
+
+	ollama := fakeOllama(t)
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMURL: &ollama.URL}, http.StatusOK, nil)
+	var st services.ModelStatus
+	admin.call("GET", "/api/settings/model", nil, http.StatusOK, &st)
+	if st.Present || st.Model != "qwen" || st.Error != "" {
+		t.Fatalf("before pull: %+v", st)
+	}
+
+	lines := admin.pull(http.StatusOK)
+	last := lines[len(lines)-1]
+	if len(lines) != 4 || lines[1].Completed != 50 || lines[1].Total != 200 || !last.Done || last.Error != "" ||
+		last.Status != "success" {
+		t.Fatalf("pull lines: %+v", lines)
+	}
+	admin.call("GET", "/api/settings/model", nil, http.StatusOK, &st)
+	if !st.Present || st.Pulling {
+		t.Fatalf("after pull: %+v", st)
+	}
+
+	missing := "nope"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMModel: &missing}, http.StatusOK, nil)
+	lines = admin.pull(http.StatusOK)
+	last = lines[len(lines)-1]
+	if !last.Done || !strings.Contains(last.Error, "file does not exist") {
+		t.Fatalf("failed pull: %+v", lines)
+	}
+
+	closed := "http://127.0.0.1:1"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMURL: &closed}, http.StatusOK, nil)
+	admin.call("GET", "/api/settings/model", nil, http.StatusOK, &st)
+	if st.Present || st.Error == "" {
+		t.Fatalf("unreachable: %+v", st)
+	}
+	lines = admin.pull(http.StatusOK)
+	if len(lines) != 1 || !lines[0].Done || lines[0].Error == "" {
+		t.Fatalf("unreachable pull: %+v", lines)
+	}
+
+	openai := "openai"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMAPI: &openai}, http.StatusOK, nil)
+	admin.call("GET", "/api/settings/model", nil, http.StatusBadRequest, nil)
+	admin.pull(http.StatusBadRequest)
 }

@@ -84,13 +84,14 @@ func (in *UserInput) normalize(creating bool) error {
 	in.Username = strings.ToLower(strings.TrimSpace(in.Username))
 	in.DisplayName = strings.Join(strings.Fields(in.DisplayName), " ")
 	if creating && !usernamePattern.MatchString(in.Username) {
-		return invalid("username: 1–32 lowercase letters, digits, '.', '_' or '-'")
+		return invalid("invalid_username", nil, "username: 1–32 lowercase letters, digits, '.', '_' or '-'")
 	}
 	if in.DisplayName == "" {
 		in.DisplayName = in.Username
 	}
 	if (creating || in.Password != "") && len([]rune(in.Password)) < MinPasswordLength {
-		return invalid("password: at least %d characters", MinPasswordLength)
+		return invalid("password_too_short", map[string]any{"min": MinPasswordLength},
+			"password: at least %d characters", MinPasswordLength)
 	}
 	return nil
 }
@@ -127,7 +128,8 @@ func (s *Store) CreateUser(ctx context.Context, in UserInput) (User, error) {
 		VALUES (?, ?, ?, ?, ?)`, in.Username, in.DisplayName, hash, in.IsAdmin, s.stamp())
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			return User{}, fmt.Errorf("%w: username %q is taken", ErrConflict, in.Username)
+			return User{}, conflict("username_taken", map[string]any{"username": in.Username}, "username %q is taken",
+				in.Username)
 		}
 		return User{}, err
 	}
@@ -249,7 +251,7 @@ func (s *Store) ChangePassword(ctx context.Context, id int64, current, next, kee
 		return err
 	}
 	if !checkPassword(hash, current) {
-		return invalid("the current password is wrong")
+		return invalid("wrong_current_password", nil, "the current password is wrong")
 	}
 	u, err := s.User(ctx, id)
 	if err != nil {
@@ -266,7 +268,7 @@ func lastAdminCheck(ctx context.Context, tx *sql.Tx, id int64) error {
 		return err
 	}
 	if others == 0 {
-		return fmt.Errorf("%w: there must be at least one admin", ErrConflict)
+		return conflict("last_admin", nil, "there must be at least one admin")
 	}
 	return nil
 }
@@ -327,4 +329,39 @@ func (s *Store) UserForSession(ctx context.Context, token string) (User, error) 
 		return User{}, err
 	}
 	return s.User(ctx, id)
+}
+
+// ResetPassword gives the account a new random password, ends all its
+// logins and returns the password. It is for an admin who can no longer
+// log in, so it works without the old password.
+func (s *Store) ResetPassword(ctx context.Context, username string) (string, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM users WHERE username = ?`, strings.TrimSpace(username)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	password := base64.RawURLEncoding.EncodeToString(b)
+	hash, err := hashPassword(password)
+	if err != nil {
+		return "", err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return "", err
+	}
+	return password, tx.Commit()
 }
