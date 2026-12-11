@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -47,6 +48,7 @@ type env struct {
 	t      *testing.T
 	srv    *httptest.Server
 	worker *worker.Worker
+	store  *store.Store
 	root   string
 }
 
@@ -90,7 +92,7 @@ func newEnv(t *testing.T) *env {
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, worker: w, root: arch.Root}
+	return &env{t: t, srv: srv, worker: w, store: st, root: arch.Root}
 }
 
 func (e *env) client() *client {
@@ -422,5 +424,19 @@ func TestSPAFallback(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(b), "Tagebuch") {
 		t.Fatalf("spa: %d %s", res.StatusCode, b)
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	password, err := e.store.ResetPassword(context.Background(), "ADMIN")
+	if err != nil || len(password) < 12 {
+		t.Fatalf("reset: %q %v", password, err)
+	}
+	c.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+	e.login("admin", password)
+	if _, err := e.store.ResetPassword(context.Background(), "nobody"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown account: %v", err)
 	}
 }
