@@ -31,5 +31,9 @@ describe('labels', () => {
     expect(extensionFor('audio/webm;codecs=opus')).toBe('webm')
     expect(extensionFor('audio/mp4')).toBe('m4a')
     expect(extensionFor('audio/mpeg')).toBe('mp3')
+    // What Safari reports for its recordings and for picked Voice Memos.
+    expect(extensionFor('audio/mp4;codecs=mp4a.40.2')).toBe('m4a')
+    expect(extensionFor('audio/x-m4a')).toBe('m4a')
+    expect(extensionFor('')).toBe('bin')
   })
 })
