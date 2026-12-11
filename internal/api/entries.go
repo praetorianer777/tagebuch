@@ -63,6 +63,25 @@ var audioTypes = map[string]struct{ mime, ext string }{
 	"audio/wav":       {"audio/wav", ".wav"},
 }
 
+// sniffAudio identifies a recording by its first bytes.
+//
+// Go (following the WHATWG sniffing spec) only reports MP4 when one of the
+// brands in the ftyp box starts with "mp4". M4A files written by iOS or
+// ffmpeg often list only "M4A ", "isom" and "iso2", so every file that
+// starts with an ftyp box is taken as MP4; Whisper reads them through
+// ffmpeg either way.
+func sniffAudio(head []byte) (t struct{ mime, ext string }, ok bool) {
+	if len(head) >= 8 && string(head[4:8]) == "ftyp" {
+		return audioTypes["audio/mp4"], true
+	}
+	sniffed := http.DetectContentType(head)
+	if i := strings.IndexByte(sniffed, ';'); i >= 0 {
+		sniffed = sniffed[:i]
+	}
+	t, ok = audioTypes[sniffed]
+	return t, ok
+}
+
 var errUnsupported = errors.New("unsupported audio format: use WebM, Ogg, MP4/M4A, MP3 or WAV")
 
 func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
@@ -155,11 +174,7 @@ func (s *Server) saveAudio(part io.Reader, username string, recorded time.Time) 
 		return "", "", err
 	}
 	head = head[:n]
-	sniffed := http.DetectContentType(head)
-	if i := strings.IndexByte(sniffed, ';'); i >= 0 {
-		sniffed = sniffed[:i]
-	}
-	t, ok := audioTypes[sniffed]
+	t, ok := sniffAudio(head)
 	if !ok {
 		return "", "", errUnsupported
 	}
