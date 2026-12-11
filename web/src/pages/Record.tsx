@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { useI18n } from '../i18n'
 import { formatDuration } from '../lib/labels'
 import { type Recording, useRecorder } from '../lib/useRecorder'
 import { useMe } from '../lib/me'
@@ -9,6 +10,7 @@ import { UPLOADS_CHANGED, addPending, flushPending, listPending } from '../lib/u
 export function Record() {
   const qc = useQueryClient()
   const me = useMe()
+  const { t } = useI18n()
   const [pending, setPending] = useState(0)
   const [message, setMessage] = useState<{
     kind: 'ok' | 'warn'
@@ -40,15 +42,15 @@ export function Record() {
         r.left === 0 && !r.error
           ? {
               kind: 'ok',
-              text: 'Gespeichert. Der Eintrag wird jetzt abgeschrieben und eingeordnet.',
+              text: t.record.saved,
             }
           : {
               kind: 'warn',
-              text: `Auf dem Handy gespeichert, Upload folgt später (${r.error ?? 'offline'}).`,
+              text: t.record.later(r.error ?? 'offline'),
             },
       )
     },
-    [qc, me.id],
+    [qc, me.id, t],
   )
 
   const onDone = useCallback((r: Recording) => void save(r.blob, r.startedAt, r.duration), [save])
@@ -78,12 +80,12 @@ export function Record() {
 
   return (
     <section className="flex flex-col items-center gap-6 pt-6">
-      <h1 className="text-2xl font-semibold">Was ist heute passiert?</h1>
+      <h1 className="text-2xl font-semibold">{t.record.heading}</h1>
 
       <button
         type="button"
         onClick={recording ? rec.stop : rec.start}
-        aria-label={recording ? 'Aufnahme beenden' : 'Aufnahme starten'}
+        aria-label={recording ? t.record.stop : t.record.start}
         style={{
           boxShadow: recording ? `0 0 0 ${ring}px rgb(244 63 94 / 0.25)` : undefined,
         }}
@@ -102,9 +104,9 @@ export function Record() {
         {formatDuration(rec.elapsed)}
       </p>
       <p className="h-6 text-stone-600 dark:text-stone-400" aria-live="polite">
-        {rec.state === 'recording' && 'Aufnahme läuft …'}
-        {rec.state === 'paused' && 'Pausiert'}
-        {rec.state === 'idle' && 'Tippen zum Starten'}
+        {rec.state === 'recording' && t.record.recording}
+        {rec.state === 'paused' && t.record.paused}
+        {rec.state === 'idle' && t.record.tap}
       </p>
 
       {recording && (
@@ -113,13 +115,13 @@ export function Record() {
           onClick={rec.togglePause}
           className="rounded-full border border-stone-300 px-6 py-2 dark:border-stone-700"
         >
-          {rec.state === 'paused' ? 'Fortsetzen' : 'Pause'}
+          {rec.state === 'paused' ? t.record.resume : t.record.pause}
         </button>
       )}
 
       {rec.error && (
         <p role="alert" className="max-w-sm text-center text-rose-700 dark:text-rose-400">
-          {rec.error}
+          {t.record[rec.error]}
         </p>
       )}
       {message && !recording && (
@@ -133,23 +135,23 @@ export function Record() {
         >
           {message.text}{' '}
           {message.kind === 'ok' && (
-            <Link to="/pruefen" className="underline">
-              Zum Prüfen
+            <Link to="/review" className="underline">
+              {t.record.toReview}
             </Link>
           )}
         </p>
       )}
       {pending > 0 && (
         <p className="text-sm text-amber-800 dark:text-amber-300">
-          {pending === 1 ? '1 Aufnahme wartet' : `${pending} Aufnahmen warten`} auf den Upload.{' '}
+          {t.record.waiting(pending)}{' '}
           <button type="button" className="underline" onClick={() => void flushPending(me.id)}>
-            Jetzt senden
+            {t.record.sendNow}
           </button>
         </p>
       )}
 
       <label className="mt-4 cursor-pointer text-sm text-stone-600 underline dark:text-stone-400">
-        oder vorhandene Aufnahme hochladen
+        {t.record.upload}
         <input type="file" accept="audio/*" className="sr-only" onChange={(e) => void onFile(e)} disabled={recording} />
       </label>
     </section>

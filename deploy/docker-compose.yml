@@ -15,22 +15,31 @@ services:
       # Only used to create the first admin account.
       TAGEBUCH_ADMIN_USER: ${TAGEBUCH_ADMIN_USER:-admin}
       TAGEBUCH_ADMIN_PASSWORD: ${TAGEBUCH_ADMIN_PASSWORD:-}
-      TAGEBUCH_STT_URL: http://stt:8000
+      # Defaults are the bundled services; point them elsewhere in .env.
+      TAGEBUCH_STT_URL: ${TAGEBUCH_STT_URL:-http://stt:8000}
       TAGEBUCH_STT_MODEL: ${TAGEBUCH_STT_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
-      TAGEBUCH_OLLAMA_URL: http://ollama:11434
+      TAGEBUCH_STT_KEY: ${TAGEBUCH_STT_KEY:-}
+      TAGEBUCH_STT_LANGUAGE: ${TAGEBUCH_STT_LANGUAGE:-}
+      TAGEBUCH_LLM_API: ${TAGEBUCH_LLM_API:-ollama}
+      TAGEBUCH_LLM_URL: ${TAGEBUCH_LLM_URL:-http://ollama:11434}
+      TAGEBUCH_LLM_KEY: ${TAGEBUCH_LLM_KEY:-}
       TAGEBUCH_LLM_MODEL: ${TAGEBUCH_LLM_MODEL:-qwen3.5:4b}
       TZ: ${TZ:-Europe/Berlin}
     volumes:
       # The container runs as uid 1000: the folder must be writable for it.
       - ./data:/data
+    # required: false, because COMPOSE_PROFILES may switch these off.
     depends_on:
       stt:
         condition: service_started
+        required: false
       ollama-pull:
         condition: service_completed_successfully
+        required: false
 
   stt:
     image: ghcr.io/speaches-ai/speaches:latest-cpu
+    profiles: [stt]
     restart: unless-stopped
     environment:
       WHISPER__INFERENCE_DEVICE: cpu
@@ -46,6 +55,7 @@ services:
 
   ollama:
     image: ollama/ollama:latest
+    profiles: [llm]
     restart: unless-stopped
     volumes:
       - ollama:/root/.ollama
@@ -55,6 +65,7 @@ services:
   # classifier once (later starts find it already there) and exits.
   ollama-pull:
     image: ollama/ollama:latest
+    profiles: [llm]
     entrypoint: ["sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull \"$$MODEL\""]
     environment:
       OLLAMA_HOST: http://ollama:11434

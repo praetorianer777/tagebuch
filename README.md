@@ -1,77 +1,115 @@
 # Tagebuch
 
-Ein gesprochenes Tagebuch: am Handy aufnehmen, der Server schreibt ab und ordnet ein, du bestätigst.
+A spoken diary: record on your phone, the server transcribes and classifies, you confirm.
 
-1. **Aufnehmen** in der Web-App (PWA) am Handy. Die Aufnahme liegt zuerst im Browser (IndexedDB) und wird
-   hochgeladen, sobald der Server erreichbar ist – ohne Netz geht nichts verloren.
-2. **Abschreiben** mit Whisper über einen OpenAI-kompatiblen Dienst (speaches, lokal; oder jeder andere mit
-   `/v1/audio/transcriptions`).
-3. **Einordnen** mit einem Sprachmodell in Ollama (Standard `qwen3.5:4b`): Titel, Stimmung (positiv, negativ,
-   informativ), ob es die Familie betrifft, und die erwähnten Familienmitglieder. Die Beziehung („Uroma“ →
-   Urgroßmutter) bestimmt eine feste Wortliste, nicht das Modell – das hat in `eval/` die Generationen
-   verwechselt. Was die Liste nicht erkennt („Lena“, „der Kleine“), steht auf „unbekannt“.
-4. **Prüfen und bestätigen**: Text korrigieren, Stimmung und Personen anpassen, bestätigen.
+1. **Record** in the web app (PWA) on the phone. The recording is kept in the browser (IndexedDB) first and
+   uploaded as soon as the server can be reached – nothing is lost without a network.
+2. **Transcribe** with Whisper through an OpenAI-compatible service (speaches or whisper.cpp locally, or any
+   other with `/v1/audio/transcriptions`).
+3. **Classify** with a language model in Ollama or an OpenAI-compatible server such as llama.cpp (default
+   `qwen3.5:4b`): title, mood (positive, negative, informative), whether it concerns the family, and the family
+   members mentioned. The relation (“Uroma” → great-grandmother, “Grandpa Joe” → grandfather) comes from a fixed
+   word list for German and English, not from the model – the model mixed up generations in `eval/`. Whatever
+   the list does not recognise (“Lena”, “the little one”) is set to “unknown”.
+4. **Review and confirm**: correct the text, adjust mood and people, confirm.
 
-Mehrere Personen: jede hat ein eigenes Konto und ein eigenes Tagebuch. Einträge sind privat – auch Admins sehen
-sie nicht – und lassen sich einzeln für die Familie freigeben; bestätigte freigegebene Einträge aller Konten stehen
-unter „Familie“. Konten legt ein Admin in der App an (⚙ oben rechts).
+Several people: everyone has their own account and diary. Entries are private – admins do not see them either –
+and can be shared with the family one by one; confirmed shared entries of all accounts appear under “Family”.
+An admin creates the accounts in the app (⚙ top right).
 
-Abgearbeitet wird immer nur ein Eintrag zur Zeit, damit ein Server ohne Grafikkarte benutzbar bleibt.
+The interface is in English and German; the language can be switched on the login page and in the account
+settings. Under the hood everything is English – stored values, the classification prompt, the Markdown files –
+and only the interface translates it. Entries can be spoken in any language Whisper and the model understand.
 
-## Daten
+Only one entry is processed at a time, so a server without a graphics card stays usable.
 
-Alles liegt im Datenverzeichnis:
+## Data
 
-- `tagebuch.db` – SQLite, der Index für die App
-- `journal/<Konto>/<Jahr>/<Datum>_<Uhrzeit>_<Zufall>.webm` – die Aufnahme
-- `journal/<Konto>/<Jahr>/<Datum>_<Uhrzeit>_<Zufall>.md` – bestätigte Einträge als Markdown mit YAML-Kopf (Autor,
-  Stimmung, Familie, geteilt, Personen mit Beziehung), lesbar auch ohne diese App
+Everything lives in the data directory:
 
-Die Stimmungswerte in der Datenbank (`positive`, `negative`, `informative`) sind dieselben wie bei den Geschichten
-in GoTree, damit eine spätere Übergabe ohne Umrechnung geht.
+- `tagebuch.db` – SQLite, the app's index
+- `journal/<account>/<year>/<date>_<time>_<random>.webm` – the recording
+- `journal/<account>/<year>/<date>_<time>_<random>.md` – confirmed entries as Markdown with YAML front matter
+  (author, mood, family, shared, people with relation), readable without this app
 
-## Betrieb
+The mood values (`positive`, `negative`, `informative`) are the same as for stories in GoTree, so a later
+hand-over needs no conversion.
 
-Mit dem fertigen Image (`ghcr.io/praetorianer777/tagebuch`, amd64 und arm64): `docker-compose.yml` und
-`env.example` aus dem [neuesten Release](https://github.com/praetorianer777/tagebuch/releases/latest) in einen
-Ordner legen, dann
+## Running it
+
+With the published image (`ghcr.io/praetorianer777/tagebuch`, amd64 and arm64): put `docker-compose.yml` and
+`env.example` from the [latest release](https://github.com/praetorianer777/tagebuch/releases/latest) into a
+folder, then
 
 ```bash
-cp env.example .env        # TAGEBUCH_ADMIN_PASSWORD setzen
+cp env.example .env        # set TAGEBUCH_ADMIN_PASSWORD
 mkdir -p data && sudo chown 1000 data
 docker compose up -d
 ```
 
-Beim ersten Start laden speaches und Ollama ihre Modelle (zusammen einige GB). Aus dem Quellcode bauen geht mit
-`docker compose up -d --build` im Repository; dort lädt `docker compose exec ollama ollama pull qwen3.5:4b` das
-Sprachmodell.
+On the first start speaches and Ollama download their models (several GB together). To build from source, run
+`docker compose up -d --build` in the repository (with `COMPOSE_PROFILES=stt,llm` in `.env`); there,
+`docker compose exec ollama ollama pull qwen3.5:4b` fetches the language model.
 
-Das Handy erlaubt das Mikrofon nur auf HTTPS-Seiten: davor gehört ein Reverse Proxy mit Zertifikat, der
-`X-Forwarded-Proto: https` setzt. Danach die Seite im Handy-Browser öffnen und „Zum Startbildschirm hinzufügen“.
+Phones only allow the microphone on HTTPS pages: put a reverse proxy with a certificate in front, which sets
+`X-Forwarded-Proto: https`. Then open the page in the phone's browser and “Add to Home Screen”.
 
-| Einstellung | Umgebung | Standard |
+**Your own services instead of the bundled ones:** set the address in `.env` and remove the service from
+`COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Services) and
+test the connection there; those settings win over `.env`, an empty field goes back to the `.env` value.
+API keys are never shown again once saved.
+
+- Transcription: any service with an OpenAI-compatible `/v1/audio/transcriptions` – your own speaches or
+  whisper.cpp server, or OpenAI itself:
+  ```
+  COMPOSE_PROFILES=llm
+  TAGEBUCH_STT_URL=https://api.openai.com
+  TAGEBUCH_STT_MODEL=whisper-1
+  TAGEBUCH_STT_KEY=sk-…
+  ```
+  whisper.cpp: `whisper-server -m ggml-large-v3-turbo.bin --host 0.0.0.0 --port 8771
+  --inference-path /v1/audio/transcriptions --convert` (`--convert` needs ffmpeg and turns the phone's WebM into
+  WAV).
+- Classification: your own Ollama (`TAGEBUCH_LLM_URL=http://…:11434`, pull the model there with
+  `ollama pull qwen3.5:4b`) or any OpenAI-compatible server with JSON schema support, such as llama.cpp:
+  ```
+  COMPOSE_PROFILES=stt
+  TAGEBUCH_LLM_API=openai
+  TAGEBUCH_LLM_URL=http://llama-host:8080
+  ```
+  with `llama-server -m Qwen3.5-4B-Q4_K_M.gguf --jinja --host 0.0.0.0 --port 8080`. The app switches the model's
+  thinking off per request (`chat_template_kwargs`), which llama-server only passes on with `--jinja`. With
+  `TAGEBUCH_LLM_KEY` a service with a key works too.
+
+| Setting | Environment | Default |
 |---|---|---|
-| Erstes Admin-Konto (nur solange es noch keins gibt) | `TAGEBUCH_ADMIN_USER`, `TAGEBUCH_ADMIN_PASSWORD` | `admin`, – |
-| Datenverzeichnis | `TAGEBUCH_DATA_DIR` | `./data` (`/data` im Container) |
-| Adresse | `TAGEBUCH_LISTEN_ADDR` | `:8093` |
-| Abschreib-Dienst | `TAGEBUCH_STT_URL`, `TAGEBUCH_STT_MODEL`, `TAGEBUCH_STT_KEY`, `TAGEBUCH_STT_LANGUAGE` | `http://localhost:8000`, `deepdml/faster-whisper-large-v3-turbo-ct2`, –, `de` |
-| Ollama | `TAGEBUCH_OLLAMA_URL`, `TAGEBUCH_LLM_MODEL` | `http://localhost:11434`, `qwen3.5:4b` |
-| Größte Aufnahme (MB) | `TAGEBUCH_MAX_UPLOAD_MB` | `200` |
+| First admin account (only while there is none) | `TAGEBUCH_ADMIN_USER`, `TAGEBUCH_ADMIN_PASSWORD` | `admin`, – |
+| Data directory | `TAGEBUCH_DATA_DIR` | `./data` (`/data` in the container) |
+| Address | `TAGEBUCH_LISTEN_ADDR` | `:8093` |
+| Transcription | `TAGEBUCH_STT_URL`, `TAGEBUCH_STT_MODEL`, `TAGEBUCH_STT_KEY`, `TAGEBUCH_STT_LANGUAGE` | `http://localhost:8000`, `deepdml/faster-whisper-large-v3-turbo-ct2`, –, detected |
+| Language model (`ollama` or `openai`-compatible) | `TAGEBUCH_LLM_API`, `TAGEBUCH_LLM_URL`, `TAGEBUCH_LLM_MODEL`, `TAGEBUCH_LLM_KEY` | `ollama`, `http://localhost:11434`, `qwen3.5:4b`, – |
+| Largest recording (MB) | `TAGEBUCH_MAX_UPLOAD_MB` | `200` |
 
-`STT_CPUS` und `OLLAMA_CPUS` in `.env` begrenzen, wie viele Kerne die beiden Dienste nehmen (Standard 4).
+Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
+wrong on short recordings.
 
-Mit einer Grafikkarte: `ghcr.io/speaches-ai/speaches:latest-cuda` statt `latest-cpu`, `WHISPER__INFERENCE_DEVICE`
-auf `cuda`, `WHISPER__COMPUTE_TYPE` auf `float16`, und beiden Diensten die GPU geben.
+`COMPOSE_PROFILES` (`stt`, `llm`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
+many cores the two services take (default 4).
 
-## Entwicklung
+With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `latest-cpu`,
+`WHISPER__INFERENCE_DEVICE` set to `cuda`, `WHISPER__COMPUTE_TYPE` to `float16`, and give both services the GPU.
 
-Braucht Go und Node.js.
+## Development
+
+Needs Go and Node.js.
 
 ```bash
-TAGEBUCH_ADMIN_PASSWORD=testtest make dev   # API auf :8093, Vite auf :5173
-make build                        # Frontend + eine Binärdatei ./tagebuch
+TAGEBUCH_ADMIN_PASSWORD=testtest make dev   # API on :8093, Vite on :5173
+make build                                  # frontend + a single binary ./tagebuch
 make test
 ```
 
-`eval/` enthält das Testset (30 gesprochene Einträge) und die Skripte, mit denen die Modelle verglichen wurden.
-Nur mit Grafikkarte laufen lassen: auf dem Prozessor dauert ein Durchlauf sehr lange und legt den Rechner lahm.
+Interface texts live in `web/src/i18n/` (`en.ts` defines the keys, `de.ts` must provide all of them).
+
+`eval/` holds the test set (30 spoken German entries) and the scripts the models were compared with. Only run it
+with a graphics card: on the CPU a run takes very long and makes the machine unusable.

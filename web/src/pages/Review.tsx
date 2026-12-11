@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
+import { useI18n } from '../i18n'
 
 export function Review() {
+  const { t } = useI18n()
   const list = useQuery({
     queryKey: ['entries', 'open'],
     queryFn: ({ signal }) => api.entries({ status: 'queued,transcribed,review,failed' }, signal),
@@ -15,14 +17,14 @@ export function Review() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-semibold">Prüfen</h1>
-      {list.isError && <p role="alert">Laden fehlgeschlagen: {list.error.message}</p>}
+      <h1 className="text-2xl font-semibold">{t.review.heading}</h1>
+      {list.isError && <p role="alert">{t.common.loadFailed(list.error.message)}</p>}
       {list.isSuccess && entries.length === 0 && (
-        <p className="text-stone-600 dark:text-stone-400">Alles bestätigt. Nichts zu tun.</p>
+        <p className="text-stone-600 dark:text-stone-400">{t.review.allDone}</p>
       )}
       {open.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">Zu bestätigen</h2>
+          <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">{t.review.toConfirm}</h2>
           {open.map((e) => (
             <EntryCard key={e.id} entry={e} />
           ))}
@@ -30,10 +32,8 @@ export function Review() {
       )}
       {busy.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">In Arbeit</h2>
-          <p className="text-sm text-stone-500">
-            Ohne Grafikkarte kann das Abschreiben ein paar Minuten dauern. Die Seite aktualisiert sich von selbst.
-          </p>
+          <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase">{t.review.inProgress}</h2>
+          <p className="text-sm text-stone-500">{t.review.slow}</p>
           {busy.map((e) => (
             <EntryCard key={e.id} entry={e} />
           ))}

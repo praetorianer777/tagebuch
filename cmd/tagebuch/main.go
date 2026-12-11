@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/praetorianer777/tagebuch/internal/ai"
 	"github.com/praetorianer777/tagebuch/internal/api"
 	"github.com/praetorianer777/tagebuch/internal/archive"
 	"github.com/praetorianer777/tagebuch/internal/config"
 	"github.com/praetorianer777/tagebuch/internal/db"
+	"github.com/praetorianer777/tagebuch/internal/services"
 	"github.com/praetorianer777/tagebuch/internal/store"
 	"github.com/praetorianer777/tagebuch/internal/worker"
 	"github.com/praetorianer777/tagebuch/web"
@@ -63,10 +63,12 @@ func run(log *slog.Logger) error {
 	// Generous timeouts: on a CPU-only server a long recording can take
 	// many minutes to transcribe.
 	client := &http.Client{Timeout: time.Hour}
-	w := worker.New(st, arch.Path,
-		ai.Transcriber{URL: cfg.STTURL, Model: cfg.STTModel, Key: cfg.STTKey, Language: cfg.STTLanguage, Client: client},
-		ai.Classifier{URL: cfg.OllamaURL, Model: cfg.LLMModel, Client: client},
-		log)
+	svc := &services.Manager{Store: st, Client: client, Defaults: map[string]string{
+		services.STTURL: cfg.STTURL, services.STTModel: cfg.STTModel, services.STTLanguage: cfg.STTLanguage,
+		services.STTKey: cfg.STTKey, services.LLMAPI: cfg.LLMAPI, services.LLMURL: cfg.LLMURL,
+		services.LLMModel: cfg.LLMModel, services.LLMKey: cfg.LLMKey,
+	}}
+	w := worker.New(st, arch.Path, svc, svc, log)
 	go w.Run(ctx)
 
 	srv := &http.Server{
@@ -74,6 +76,7 @@ func run(log *slog.Logger) error {
 		Handler: (&api.Server{
 			Store:     st,
 			Archive:   arch,
+			Services:  svc,
 			MaxUpload: int64(cfg.MaxUploadMB) << 20,
 			Frontend:  web.Dist(),
 			Log:       log,
@@ -84,8 +87,7 @@ func run(log *slog.Logger) error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("tagebuch listening", "version", version, "addr", cfg.ListenAddr, "data", cfg.DataDir,
-			"stt", cfg.STTURL, "llm", cfg.LLMModel)
+		log.Info("tagebuch listening", "version", version, "addr", cfg.ListenAddr, "data", cfg.DataDir)
 		errc <- srv.ListenAndServe()
 	}()
 	select {
