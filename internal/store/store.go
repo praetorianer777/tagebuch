@@ -259,8 +259,17 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
-	query := `SELECT ` + entryCols + entryFrom + ` WHERE ` + strings.Join(where, ` AND `) +
-		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit)
+	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+strings.Join(where, ` AND `)+
+		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit), args...)
+}
+
+// ConfirmedEntries returns the confirmed entries of all accounts, private
+// ones included, for maintenance of the files.
+func (s *Store) ConfirmedEntries(ctx context.Context) ([]Entry, error) {
+	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.status = ? ORDER BY e.id`, StatusConfirmed)
+}
+
+func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]Entry, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
