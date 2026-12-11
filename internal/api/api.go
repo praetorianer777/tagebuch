@@ -69,6 +69,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/settings", s.listSettings)
 				r.Put("/settings", s.updateSettings)
 				r.Post("/settings/test/{service}", s.testSettings)
+				r.Get("/settings/model", s.modelStatus)
+				r.Post("/settings/pull", s.pullModel)
 			})
 		})
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })
