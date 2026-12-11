@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api, type User } from '../api/client'
+import { ReminderSettings } from '../components/ReminderSettings'
 import { ServiceSettings } from '../components/ServiceSettings'
 import { LanguageSelect, useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -31,6 +32,7 @@ export function Account() {
         </p>
       </div>
       <LanguageSelect />
+      <ReminderSettings />
       <ChangePassword />
       <Backup />
       {me.isAdmin && <Users />}

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -34,6 +35,10 @@ type Server struct {
 	Log       *slog.Logger
 	// Wake tells the worker that an entry is waiting.
 	Wake func()
+	// VAPIDPublicKey is the key browsers subscribe to pushes with.
+	VAPIDPublicKey string
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
 
 	loginMu sync.Mutex
 }
@@ -53,6 +58,9 @@ func (s *Server) Handler() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireUser)
 			r.Put("/me/password", s.changePassword)
+			r.Get("/me/reminder", s.getReminder)
+			r.Put("/me/reminder", s.putReminder)
+			r.Delete("/me/reminder", s.deleteReminder)
 			r.Get("/status", s.status)
 			r.Get("/entries", s.listEntries)
 			r.Post("/entries", s.createEntry)
