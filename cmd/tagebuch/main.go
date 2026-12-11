@@ -12,11 +12,15 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// Reminders need the users' time zones even where the system has no
+	// zone database.
+	_ "time/tzdata"
 
 	"github.com/praetorianer777/tagebuch/internal/api"
 	"github.com/praetorianer777/tagebuch/internal/archive"
 	"github.com/praetorianer777/tagebuch/internal/config"
 	"github.com/praetorianer777/tagebuch/internal/db"
+	"github.com/praetorianer777/tagebuch/internal/push"
 	"github.com/praetorianer777/tagebuch/internal/services"
 	"github.com/praetorianer777/tagebuch/internal/store"
 	"github.com/praetorianer777/tagebuch/internal/worker"
@@ -71,16 +75,29 @@ func run(log *slog.Logger) error {
 	w := worker.New(st, arch.Path, svc, svc, log)
 	go w.Run(ctx)
 
+	generated, err := push.GenerateKeys()
+	if err != nil {
+		return fmt.Errorf("generate VAPID keys: %w", err)
+	}
+	vapid, err := st.EnsureVAPIDKeys(ctx, generated)
+	if err != nil {
+		return fmt.Errorf("VAPID keys: %w", err)
+	}
+	reminders := &push.Reminders{Store: st, Keys: vapid, Client: &http.Client{Timeout: 30 * time.Second}, Log: log,
+		Now: time.Now, Interval: 30 * time.Second}
+	go reminders.Run(ctx)
+
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
 		Handler: (&api.Server{
-			Store:     st,
-			Archive:   arch,
-			Services:  svc,
-			MaxUpload: int64(cfg.MaxUploadMB) << 20,
-			Frontend:  web.Dist(),
-			Log:       log,
-			Wake:      w.Wake,
+			Store:          st,
+			Archive:        arch,
+			Services:       svc,
+			MaxUpload:      int64(cfg.MaxUploadMB) << 20,
+			Frontend:       web.Dist(),
+			Log:            log,
+			Wake:           w.Wake,
+			VAPIDPublicKey: vapid.Public,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

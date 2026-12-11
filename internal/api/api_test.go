@@ -85,7 +85,7 @@ func newEnv(t *testing.T) *env {
 		services.LLMURL: llm.URL, services.LLMModel: "qwen", services.LLMKey: "geheim",
 	}}
 	s := &Server{
-		Store: st, Archive: arch, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		Store: st, Archive: arch, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {}, VAPIDPublicKey: "BTestKey",
 		Frontend: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}
 	srv := httptest.NewServer(s.Handler())
