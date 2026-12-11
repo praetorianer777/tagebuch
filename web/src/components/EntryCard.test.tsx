@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Entry } from '../api/client'
+import { I18nProvider } from '../i18n'
 import { EntryCard } from './EntryCard'
 
 const base: Entry = {
@@ -27,33 +29,50 @@ const base: Entry = {
   persons: [],
 }
 
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <I18nProvider>
+      <MemoryRouter>{children}</MemoryRouter>
+    </I18nProvider>
+  )
+}
+
 describe('EntryCard', () => {
+  beforeEach(() => localStorage.clear())
+
   it('links entries in review to their page', () => {
-    render(<EntryCard entry={base} />, { wrapper: MemoryRouter })
-    expect(screen.getByRole('link')).toHaveAttribute('href', '/eintrag/7')
-    expect(screen.getByText('Positiv')).toBeInTheDocument()
-    expect(screen.getByText('Familie')).toBeInTheDocument()
+    render(<EntryCard entry={base} />, { wrapper })
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/entry/7')
+    expect(screen.getByText('Positive')).toBeInTheDocument()
+    expect(screen.getByText('Family')).toBeInTheDocument()
     expect(screen.getByText('1:15')).toBeInTheDocument()
   })
 
   it('does not link entries still being processed', () => {
     render(<EntryCard entry={{ ...base, status: 'queued', title: '', mood: '', text: '' }} />, {
-      wrapper: MemoryRouter,
+      wrapper,
     })
     expect(screen.queryByRole('link')).toBeNull()
-    expect(screen.getByText('Wird abgeschrieben …')).toBeInTheDocument()
+    expect(screen.getByText('Transcribing …')).toBeInTheDocument()
   })
 
   it('names the author in the family view', () => {
-    render(<EntryCard entry={{ ...base, status: 'confirmed', shared: true }} showAuthor />, { wrapper: MemoryRouter })
+    render(<EntryCard entry={{ ...base, status: 'confirmed', shared: true }} showAuthor />, { wrapper })
     expect(screen.getByText(/Oma Hilde/)).toBeInTheDocument()
-    expect(screen.queryByText('Geteilt')).toBeNull()
+    expect(screen.queryByText('Shared')).toBeNull()
+  })
+
+  it('speaks German when chosen', () => {
+    localStorage.setItem('tagebuch.language', 'de')
+    render(<EntryCard entry={base} />, { wrapper })
+    expect(screen.getByText('Positiv')).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('de')
   })
 
   it('shows why processing failed', () => {
-    render(<EntryCard entry={{ ...base, status: 'failed', error: 'keine Sprache erkannt' }} />, {
-      wrapper: MemoryRouter,
+    render(<EntryCard entry={{ ...base, status: 'failed', error: 'no speech' }} />, {
+      wrapper,
     })
-    expect(screen.getByText(/keine Sprache erkannt/)).toBeInTheDocument()
+    expect(screen.getByText(/no speech/)).toBeInTheDocument()
   })
 })

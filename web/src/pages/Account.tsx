@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { type User, api } from '../api/client'
+import { LanguageSelect, useI18n } from '../i18n'
+import { ServiceSettings } from '../components/ServiceSettings'
 import { useMe } from '../lib/me'
 
 const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900'
@@ -8,6 +10,7 @@ const button =
   'rounded-lg bg-stone-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-white dark:text-stone-900'
 
 export function Account() {
+  const { t } = useI18n()
   const me = useMe()
   const qc = useQueryClient()
   const logout = useMutation({
@@ -22,20 +25,23 @@ export function Account() {
       <div>
         <h1 className="text-2xl font-semibold">{me.displayName}</h1>
         <p className="text-sm text-stone-500">
-          Angemeldet als {me.username}
-          {me.isAdmin && ' · Admin'}
+          {t.account.signedInAs(me.username)}
+          {me.isAdmin && ` · ${t.account.admin}`}
         </p>
       </div>
+      <LanguageSelect />
       <ChangePassword />
       {me.isAdmin && <Users />}
+      {me.isAdmin && <ServiceSettings />}
       <button type="button" className="underline" onClick={() => logout.mutate()}>
-        Abmelden
+        {t.account.logout}
       </button>
     </section>
   )
 }
 
 function ChangePassword() {
+  const { t } = useI18n()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const change = useMutation({
@@ -51,9 +57,9 @@ function ChangePassword() {
   }
   return (
     <form onSubmit={submit} className="space-y-3">
-      <h2 className="text-lg font-semibold">Passwort ändern</h2>
+      <h2 className="text-lg font-semibold">{t.account.changePassword}</h2>
       <label className="block">
-        <span className="mb-1 block text-sm">Aktuelles Passwort</span>
+        <span className="mb-1 block text-sm">{t.account.current}</span>
         <input
           type="password"
           autoComplete="current-password"
@@ -64,7 +70,7 @@ function ChangePassword() {
         />
       </label>
       <label className="block">
-        <span className="mb-1 block text-sm">Neues Passwort (mindestens 8 Zeichen)</span>
+        <span className="mb-1 block text-sm">{t.account.newPassword}</span>
         <input
           type="password"
           autoComplete="new-password"
@@ -77,33 +83,30 @@ function ChangePassword() {
       </label>
       {change.isError && (
         <p role="alert" className="text-rose-700 dark:text-rose-400">
-          {change.error.message.includes('current password')
-            ? 'Das aktuelle Passwort stimmt nicht.'
-            : change.error.message}
+          {change.error.message.includes('current password') ? t.account.wrongCurrent : change.error.message}
         </p>
       )}
       {change.isSuccess && (
         <p role="status" className="text-emerald-700 dark:text-emerald-400">
-          Passwort geändert. Andere Geräte sind abgemeldet.
+          {t.account.changed}
         </p>
       )}
       <button type="submit" className={button} disabled={change.isPending}>
-        Ändern
+        {t.account.change}
       </button>
     </form>
   )
 }
 
 function Users() {
+  const { t } = useI18n()
   const users = useQuery({ queryKey: ['users'], queryFn: ({ signal }) => api.users(signal) })
   const [adding, setAdding] = useState(false)
   return (
     <div className="space-y-3">
-      <h2 className="text-lg font-semibold">Konten</h2>
-      <p className="text-sm text-stone-600 dark:text-stone-400">
-        Jede Person hat ihr eigenes Tagebuch. Private Einträge sieht niemand sonst, auch Admins nicht.
-      </p>
-      {users.isError && <p role="alert">Laden fehlgeschlagen: {users.error.message}</p>}
+      <h2 className="text-lg font-semibold">{t.account.accounts}</h2>
+      <p className="text-sm text-stone-600 dark:text-stone-400">{t.account.accountsHint}</p>
+      {users.isError && <p role="alert">{t.common.loadFailed(users.error.message)}</p>}
       <ul className="space-y-2">
         {users.data?.map((u) => (
           <UserRow key={u.id} user={u} />
@@ -113,7 +116,7 @@ function Users() {
         <UserForm onDone={() => setAdding(false)} />
       ) : (
         <button type="button" className="underline" onClick={() => setAdding(true)}>
-          + Konto anlegen
+          {t.account.add}
         </button>
       )}
     </div>
@@ -121,6 +124,7 @@ function Users() {
 }
 
 function UserRow({ user }: { user: User }) {
+  const { t } = useI18n()
   const me = useMe()
   const [editing, setEditing] = useState(false)
   if (editing) return <UserForm user={user} onDone={() => setEditing(false)} />
@@ -129,21 +133,22 @@ function UserRow({ user }: { user: User }) {
       <div>
         <div className="font-medium">
           {user.displayName}
-          {user.isAdmin && <span className="ml-2 text-xs text-stone-500">Admin</span>}
-          {user.id === me.id && <span className="ml-2 text-xs text-stone-500">(du)</span>}
+          {user.isAdmin && <span className="ml-2 text-xs text-stone-500">{t.account.admin}</span>}
+          {user.id === me.id && <span className="ml-2 text-xs text-stone-500">{t.account.you}</span>}
         </div>
         <div className="text-sm text-stone-500">
-          {user.username} · {user.entries === 1 ? '1 Eintrag' : `${user.entries} Einträge`}
+          {user.username} · {t.account.entries(user.entries)}
         </div>
       </div>
       <button type="button" className="text-sm underline" onClick={() => setEditing(true)}>
-        Bearbeiten
+        {t.account.edit}
       </button>
     </li>
   )
 }
 
 function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
+  const { t } = useI18n()
   const me = useMe()
   const qc = useQueryClient()
   const [username, setUsername] = useState(user?.username ?? '')
@@ -184,7 +189,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
       <form onSubmit={submit} className="space-y-3 rounded-xl border border-stone-300 p-4 dark:border-stone-700">
         {!user && (
           <label className="block">
-            <span className="mb-1 block text-sm">Benutzername (klein, ohne Leerzeichen, z. B. „oma“)</span>
+            <span className="mb-1 block text-sm">{t.account.username}</span>
             <input
               required
               autoCapitalize="none"
@@ -196,7 +201,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
           </label>
         )}
         <label className="block">
-          <span className="mb-1 block text-sm">Anzeigename</span>
+          <span className="mb-1 block text-sm">{t.account.displayName}</span>
           <input
             className={field}
             value={displayName}
@@ -205,9 +210,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-sm">
-            {user ? 'Neues Passwort (leer lassen, um es zu behalten)' : 'Startpasswort (mindestens 8 Zeichen)'}
-          </span>
+          <span className="mb-1 block text-sm">{user ? t.account.keepPassword : t.account.startPassword}</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -220,7 +223,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
         </label>
         <label className="flex items-center gap-3">
           <input type="checkbox" className="h-5 w-5" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
-          Admin (darf Konten verwalten)
+          {t.account.isAdmin}
         </label>
         {error && (
           <p role="alert" className="text-rose-700 dark:text-rose-400">
@@ -229,22 +232,21 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
         )}
         <div className="flex flex-wrap items-center gap-4">
           <button type="submit" className={button} disabled={save.isPending}>
-            {user ? 'Speichern' : 'Anlegen'}
+            {user ? t.account.save : t.account.create}
           </button>
           <button type="button" className="underline" onClick={onDone}>
-            Abbrechen
+            {t.common.cancel}
           </button>
           {user &&
             user.id !== me.id &&
             (confirmDelete ? (
               <span className="flex flex-wrap gap-3 text-sm">
-                Konto mit {user.entries === 1 ? '1 Eintrag' : `${user.entries} Einträgen`} und allen Aufnahmen endgültig
-                löschen?
+                {t.account.deleteQuestion(user.entries)}
                 <button type="button" className="font-semibold text-rose-700 underline" onClick={() => remove.mutate()}>
-                  Ja, löschen
+                  {t.account.yesDelete}
                 </button>
                 <button type="button" className="underline" onClick={() => setConfirmDelete(false)}>
-                  Nein
+                  {t.account.no}
                 </button>
               </span>
             ) : (
@@ -253,7 +255,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
                 className="text-rose-700 underline dark:text-rose-400"
                 onClick={() => setConfirmDelete(true)}
               >
-                Konto löschen
+                {t.account.deleteAccount}
               </button>
             ))}
         </div>

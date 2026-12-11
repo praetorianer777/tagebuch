@@ -25,8 +25,12 @@ type Config struct {
 	STTKey      string
 	STTLanguage string
 
-	OllamaURL string
-	LLMModel  string
+	// LLMAPI is "ollama" or "openai" (OpenAI-compatible, e.g. llama.cpp's
+	// llama-server); LLMURL is the server's base URL.
+	LLMAPI   string
+	LLMURL   string
+	LLMModel string
+	LLMKey   string
 }
 
 // FromEnv builds the configuration from getenv, filling in defaults.
@@ -46,9 +50,16 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		STTURL:        get("TAGEBUCH_STT_URL", "http://localhost:8000"),
 		STTModel:      get("TAGEBUCH_STT_MODEL", "deepdml/faster-whisper-large-v3-turbo-ct2"),
 		STTKey:        getenv("TAGEBUCH_STT_KEY"),
-		STTLanguage:   get("TAGEBUCH_STT_LANGUAGE", "de"),
-		OllamaURL:     get("TAGEBUCH_OLLAMA_URL", "http://localhost:11434"),
-		LLMModel:      get("TAGEBUCH_LLM_MODEL", "qwen3.5:4b"),
+		// Empty lets Whisper detect the language of each recording.
+		STTLanguage: getenv("TAGEBUCH_STT_LANGUAGE"),
+		LLMAPI:      get("TAGEBUCH_LLM_API", "ollama"),
+		// TAGEBUCH_OLLAMA_URL is what 0.1.0 used.
+		LLMURL:   get("TAGEBUCH_LLM_URL", get("TAGEBUCH_OLLAMA_URL", "http://localhost:11434")),
+		LLMModel: get("TAGEBUCH_LLM_MODEL", "qwen3.5:4b"),
+		LLMKey:   getenv("TAGEBUCH_LLM_KEY"),
+	}
+	if c.LLMAPI != "ollama" && c.LLMAPI != "openai" {
+		return c, fmt.Errorf("TAGEBUCH_LLM_API: want ollama or openai, got %q", c.LLMAPI)
 	}
 	mb, err := strconv.Atoi(get("TAGEBUCH_MAX_UPLOAD_MB", "200"))
 	if err != nil || mb <= 0 {
