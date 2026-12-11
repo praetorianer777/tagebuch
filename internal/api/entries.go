@@ -22,7 +22,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // shared entries of everyone.
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q")}
+	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person")}
 	if q.Get("scope") == "family" {
 		f.SharedOnly = true
 	} else {
@@ -37,6 +37,19 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	}
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	list, err := s.Store.ListEntries(r.Context(), f)
+	s.respond(w, http.StatusOK, list, err)
+}
+
+// listPersons lists who is mentioned in the user's confirmed entries, or
+// with scope=family in the shared entries of everyone.
+func (s *Server) listPersons(w http.ResponseWriter, r *http.Request) {
+	f := store.Filter{Statuses: []string{store.StatusConfirmed}}
+	if r.URL.Query().Get("scope") == "family" {
+		f.SharedOnly = true
+	} else {
+		f.UserID = userFrom(r).ID
+	}
+	list, err := s.Store.Persons(r.Context(), f)
 	s.respond(w, http.StatusOK, list, err)
 }
 
@@ -63,14 +76,38 @@ var audioTypes = map[string]struct{ mime, ext string }{
 	"audio/wav":       {"audio/wav", ".wav"},
 }
 
-var errUnsupported = errors.New("unsupported audio format: use WebM, Ogg, MP4/M4A, MP3 or WAV")
+// sniffAudio identifies a recording by its first bytes.
+//
+// Go (following the WHATWG sniffing spec) only reports MP4 when one of the
+// brands in the ftyp box starts with "mp4". M4A files written by iOS or
+// ffmpeg often list only "M4A ", "isom" and "iso2", so every file that
+// starts with an ftyp box is taken as MP4; Whisper reads them through
+// ffmpeg either way.
+func sniffAudio(head []byte) (t struct{ mime, ext string }, ok bool) {
+	if len(head) >= 8 && string(head[4:8]) == "ftyp" {
+		return audioTypes["audio/mp4"], true
+	}
+	sniffed := http.DetectContentType(head)
+	if i := strings.IndexByte(sniffed, ';'); i >= 0 {
+		sniffed = sniffed[:i]
+	}
+	t, ok = audioTypes[sniffed]
+	return t, ok
+}
+
+var (
+	errUnsupported = store.NewError(store.ErrInvalid, "unsupported_audio",
+		"unsupported audio format: use WebM, Ogg, MP4/M4A, MP3 or WAV", nil)
+	errRecordedAt = store.NewError(store.ErrInvalid, "invalid_recorded_at", "recordedAt: want RFC 3339", nil)
+	errTwoFiles   = store.NewError(store.ErrInvalid, "one_recording", "only one recording per entry", nil)
+)
 
 func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
 	r.Body = http.MaxBytesReader(w, r.Body, s.MaxUpload+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "expected multipart/form-data")
+		writeError(w, http.StatusBadRequest, "expected_multipart", "expected multipart/form-data")
 		return
 	}
 	in := store.NewEntry{UserID: user.ID, RecordedAt: time.Now()}
@@ -94,7 +131,7 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 			v, _ := io.ReadAll(io.LimitReader(part, 100))
 			t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(v)))
 			if err != nil {
-				s.uploadFailed(w, errors.New("recordedAt: want RFC 3339"), in.AudioPath)
+				s.uploadFailed(w, errRecordedAt, in.AudioPath)
 				return
 			}
 			in.RecordedAt = t
@@ -103,7 +140,7 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 			in.DurationSeconds, _ = strconv.ParseFloat(strings.TrimSpace(string(v)), 64)
 		case "audio":
 			if haveFile {
-				s.uploadFailed(w, errors.New("only one recording per entry"), in.AudioPath)
+				s.uploadFailed(w, errTwoFiles, in.AudioPath)
 				return
 			}
 			rel, mime, err := s.saveAudio(part, user.Username, in.RecordedAt)
@@ -116,7 +153,7 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 		part.Close()
 	}
 	if !haveFile {
-		writeError(w, http.StatusBadRequest, "audio missing")
+		writeError(w, http.StatusBadRequest, "audio_missing", "audio missing")
 		return
 	}
 	e, created, err := s.Store.CreateEntry(r.Context(), in)
@@ -138,13 +175,17 @@ func (s *Server) uploadFailed(w http.ResponseWriter, err error, savedAudio strin
 		_ = os.Remove(s.Archive.Path(savedAudio))
 	}
 	var tooLarge *http.MaxBytesError
+	var coded *store.Error
 	switch {
 	case errors.As(err, &tooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "recording too large")
+		writeError(w, http.StatusRequestEntityTooLarge, "recording_too_large", "recording too large")
 	case errors.Is(err, errUnsupported):
-		writeError(w, http.StatusUnsupportedMediaType, err.Error())
+		writeCoded(w, http.StatusUnsupportedMediaType, errUnsupported)
+	case errors.As(err, &coded):
+		writeCoded(w, http.StatusBadRequest, coded)
 	default:
-		writeError(w, http.StatusBadRequest, "upload failed: "+err.Error())
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "upload failed: " + err.Error(), Code: "upload_failed",
+			Params: map[string]any{"detail": err.Error()}})
 	}
 }
 
@@ -155,11 +196,7 @@ func (s *Server) saveAudio(part io.Reader, username string, recorded time.Time) 
 		return "", "", err
 	}
 	head = head[:n]
-	sniffed := http.DetectContentType(head)
-	if i := strings.IndexByte(sniffed, ';'); i >= 0 {
-		sniffed = sniffed[:i]
-	}
-	t, ok := audioTypes[sniffed]
+	t, ok := sniffAudio(head)
 	if !ok {
 		return "", "", errUnsupported
 	}

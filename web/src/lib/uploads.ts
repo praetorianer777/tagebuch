@@ -70,7 +70,7 @@ let flushing: Promise<FlushResult> | null = null
 export interface FlushResult {
   uploaded: number
   left: number
-  error?: string
+  error?: unknown
 }
 
 /** Uploads every waiting recording, oldest first; only one run at a time. */
@@ -103,13 +103,13 @@ async function doFlush(userId: number): Promise<FlushResult> {
         return {
           uploaded,
           left: pending.length - uploaded - 1,
-          error: e.message,
+          error: e,
         }
       }
       return {
         uploaded,
         left: pending.length - uploaded,
-        error: e instanceof Error ? e.message : String(e),
+        error: e,
       }
     }
     await removePending(p.clientId)

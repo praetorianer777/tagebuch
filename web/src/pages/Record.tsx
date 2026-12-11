@@ -1,11 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { Icon } from '../components/Icon'
+import { InstallBanner } from '../components/Install'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 import { formatDuration } from '../lib/labels'
-import { type Recording, useRecorder } from '../lib/useRecorder'
 import { useMe } from '../lib/me'
-import { UPLOADS_CHANGED, addPending, flushPending, listPending } from '../lib/uploads'
+import { pageTitle, textButton } from '../lib/ui'
+import { addPending, flushPending, listPending, UPLOADS_CHANGED } from '../lib/uploads'
+import { type Recording, useRecorder } from '../lib/useRecorder'
 
 export function Record() {
   const qc = useQueryClient()
@@ -39,14 +43,14 @@ export function Record() {
       const r = await flushPending(me.id)
       if (r.uploaded > 0) void qc.invalidateQueries()
       setMessage(
-        r.left === 0 && !r.error
+        r.left === 0 && r.error === undefined
           ? {
               kind: 'ok',
               text: t.record.saved,
             }
           : {
               kind: 'warn',
-              text: t.record.later(r.error ?? 'offline'),
+              text: t.record.later(r.error === undefined ? 'offline' : errorText(t, r.error)),
             },
       )
     },
@@ -79,8 +83,8 @@ export function Record() {
   const ring = recording ? Math.round(rec.level * 40) : 0
 
   return (
-    <section className="flex flex-col items-center gap-6 pt-6">
-      <h1 className="text-2xl font-semibold">{t.record.heading}</h1>
+    <section className="flex flex-col items-center gap-6 pt-4 text-center">
+      <h1 className={pageTitle}>{t.record.heading}</h1>
 
       <button
         type="button"
@@ -89,8 +93,8 @@ export function Record() {
         style={{
           boxShadow: recording ? `0 0 0 ${ring}px rgb(244 63 94 / 0.25)` : undefined,
         }}
-        className={`flex h-48 w-48 items-center justify-center rounded-full text-white shadow-lg transition-[box-shadow,background-color] duration-100 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-rose-400 ${
-          recording ? 'bg-rose-600' : 'bg-stone-900 dark:bg-stone-700'
+        className={`mt-2 flex h-48 w-48 items-center justify-center rounded-full text-white shadow-xl shadow-slate-900/15 ring-8 transition-[box-shadow,background-color] duration-100 focus-visible:outline-4 focus-visible:outline-offset-8 ${
+          recording ? 'bg-rose-600 ring-rose-600/15' : 'bg-[#1d3a5c] ring-accent-soft dark:bg-[#2b4a70]'
         }`}
       >
         {recording ? (
@@ -100,10 +104,10 @@ export function Record() {
         )}
       </button>
 
-      <p className="text-4xl tabular-nums" aria-live="off">
+      <p className="font-display text-4xl tabular-nums" aria-live="off">
         {formatDuration(rec.elapsed)}
       </p>
-      <p className="h-6 text-stone-600 dark:text-stone-400" aria-live="polite">
+      <p className="-mt-4 min-h-6 text-muted" aria-live="polite">
         {rec.state === 'recording' && t.record.recording}
         {rec.state === 'paused' && t.record.paused}
         {rec.state === 'idle' && t.record.tap}
@@ -113,21 +117,21 @@ export function Record() {
         <button
           type="button"
           onClick={rec.togglePause}
-          className="rounded-full border border-stone-300 px-6 py-2 dark:border-stone-700"
+          className="min-h-11 rounded-full border border-line-strong bg-surface px-8 font-medium hover:bg-surface-2"
         >
           {rec.state === 'paused' ? t.record.resume : t.record.pause}
         </button>
       )}
 
       {rec.error && (
-        <p role="alert" className="max-w-sm text-center text-rose-700 dark:text-rose-400">
+        <p role="alert" className="max-w-sm text-danger">
           {t.record[rec.error]}
         </p>
       )}
       {message && !recording && (
         <p
           role="status"
-          className={`max-w-sm rounded-lg px-4 py-3 text-center ${
+          className={`max-w-sm rounded-xl px-4 py-3 ${
             message.kind === 'ok'
               ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'
               : 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100'
@@ -135,25 +139,32 @@ export function Record() {
         >
           {message.text}{' '}
           {message.kind === 'ok' && (
-            <Link to="/review" className="underline">
+            <Link to="/review" className="font-semibold underline underline-offset-4">
               {t.record.toReview}
             </Link>
           )}
         </p>
       )}
       {pending > 0 && (
-        <p className="text-sm text-amber-800 dark:text-amber-300">
+        <p className="text-sm text-warning">
           {t.record.waiting(pending)}{' '}
-          <button type="button" className="underline" onClick={() => void flushPending(me.id)}>
+          <button type="button" className={textButton} onClick={() => void flushPending(me.id)}>
             {t.record.sendNow}
           </button>
         </p>
       )}
 
-      <label className="mt-4 cursor-pointer text-sm text-stone-600 underline dark:text-stone-400">
+      <label
+        className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-muted hover:bg-surface-2 hover:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+          recording ? 'pointer-events-none opacity-40' : ''
+        }`}
+      >
+        <Icon name="upload" size={20} />
         {t.record.upload}
         <input type="file" accept="audio/*" className="sr-only" onChange={(e) => void onFile(e)} disabled={recording} />
       </label>
+
+      <InstallBanner />
     </section>
   )
 }

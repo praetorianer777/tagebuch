@@ -12,6 +12,11 @@ export default defineConfig({
       // 'prompt' instead of 'autoUpdate': an automatic reload while
       // recording would lose the recording.
       registerType: 'prompt',
+      // A custom service worker for the push and notificationclick handlers
+      // of the daily reminder.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       includeAssets: ['icons/apple-touch-icon.png'],
       manifest: {
         name: 'Tagebuch',
@@ -32,12 +37,6 @@ export default defineConfig({
             purpose: 'maskable',
           },
         ],
-      },
-      workbox: {
-        // Only the app shell is cached; recordings waiting for upload live
-        // in IndexedDB, entries always come from the server.
-        navigateFallbackDenylist: [/^\/api\//],
-        runtimeCaching: [],
       },
     }),
   ],

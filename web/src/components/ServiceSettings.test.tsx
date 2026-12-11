@@ -43,16 +43,34 @@ function wrapper({ children }: { children: ReactNode }) {
   )
 }
 
+const json = (v: unknown) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })
+
 describe('ServiceSettings', () => {
   let sent: unknown
+  let present: boolean
+  let pullBody: ReadableStream<Uint8Array>
+  let push: (line: object) => void
+  let end: () => void
   beforeEach(() => {
     localStorage.clear()
     sent = undefined
+    present = true
+    pullBody = new ReadableStream({
+      start(c) {
+        const enc = new TextEncoder()
+        push = (line) => c.enqueue(enc.encode(`${JSON.stringify(line)}\n`))
+        end = () => c.close()
+      },
+    })
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (_path: string, init?: RequestInit) => {
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/api/settings/model') return json({ model: 'qwen', present, pulling: false })
+        if (path === '/api/settings/pull') {
+          return new Response(pullBody, { headers: { 'Content-Type': 'application/x-ndjson' } })
+        }
         if (init?.method === 'PUT') sent = JSON.parse(String(init.body))
-        return new Response(JSON.stringify(settings), { headers: { 'Content-Type': 'application/json' } })
+        return json(settings)
       }),
     )
   })
@@ -75,5 +93,37 @@ describe('ServiceSettings', () => {
     await waitFor(() =>
       expect(sent).toEqual({ sttUrl: 'http://whisper:8771', sttKey: 'sk-new', llmUrl: null, llmKey: null }),
     )
+  })
+
+  it('shows a missing model and downloads it with progress', async () => {
+    present = false
+    render(<ServiceSettings />, { wrapper })
+    expect(await screen.findByText('Model qwen is missing on the server.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Download model' }))
+
+    push({ status: 'pulling manifest' })
+    expect(await screen.findByText('pulling manifest')).toBeInTheDocument()
+    push({ status: 'pulling abc', total: 200, completed: 50 })
+    expect(await screen.findByText('pulling abc – 25 %')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Download progress' })).toHaveValue(25)
+    expect(screen.getByRole('button', { name: 'Downloading …' })).toBeDisabled()
+
+    present = true
+    push({ status: 'success', done: true })
+    end()
+    expect(await screen.findByText('Model downloaded.')).toBeInTheDocument()
+    expect(await screen.findByText('✓ Model qwen is on the server.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download model' })).not.toBeInTheDocument()
+  })
+
+  it('reports a failed download', async () => {
+    present = false
+    render(<ServiceSettings />, { wrapper })
+    fireEvent.click(await screen.findByRole('button', { name: 'Download model' }))
+    push({ status: 'pulling manifest' })
+    push({ done: true, error: 'pull: file does not exist' })
+    end()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Download failed: pull: file does not exist')
+    expect(screen.getByRole('button', { name: 'Download model' })).toBeEnabled()
   })
 })

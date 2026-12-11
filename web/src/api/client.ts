@@ -7,6 +7,16 @@ export interface Person {
   relation: string
 }
 
+/** Someone mentioned in entries, as listed on the people page. */
+export interface PersonCount {
+  name: string
+  relation: string
+  count: number
+  latest: string
+}
+
+export type Scope = 'mine' | 'family'
+
 export interface User {
   id: number
   username: string
@@ -37,6 +47,39 @@ export interface TestResult {
   ok: boolean
   detail: string
   seconds: number
+}
+
+export interface ModelStatus {
+  model: string
+  present: boolean
+  pulling: boolean
+  error?: string
+}
+
+/** One line of the model download stream; the last one has done set. */
+export interface PullLine {
+  status?: string
+  digest?: string
+  total?: number
+  completed?: number
+  done?: boolean
+  error?: string
+}
+
+export interface Reminder {
+  time: string
+  timeZone: string
+}
+
+export interface ReminderState {
+  publicKey: string
+  reminder: Reminder | null
+}
+
+export interface ReminderInput extends Reminder {
+  subscription: PushSubscriptionJSON
+  title: string
+  body: string
 }
 
 export interface AuthState {
@@ -76,13 +119,24 @@ export interface EntryInput {
   persons: Person[]
 }
 
+export type ErrorParams = Record<string, string | number>
+
+/** A failed request; message is the server's English text, code identifies the error for translation. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code = '',
+    readonly params: ErrorParams = {},
   ) {
     super(message)
   }
+}
+
+interface ErrorBody {
+  error?: string
+  code?: string
+  params?: ErrorParams
 }
 
 /** Fired when the server says the session is gone, so the app shows the login. */
@@ -102,9 +156,39 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     if (res.status === 401 && !path.startsWith('/api/auth/')) {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     }
-    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText)
+    const body = data as ErrorBody
+    throw new ApiError(res.status, body.error ?? res.statusText, body.code, body.params)
   }
   return data as T
+}
+
+/** Starts the model download and calls onLine for every progress line; rejects when the download fails. */
+async function pullModel(onLine: (line: PullLine) => void): Promise<void> {
+  const res = await fetch('/api/settings/pull', { method: 'POST', credentials: 'same-origin' })
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}))
+    if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+    const body = data as ErrorBody
+    throw new ApiError(res.status, body.error ?? res.statusText, body.code, body.params)
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (value) buffer += value
+    const lines = buffer.split('\n')
+    buffer = done ? '' : (lines.pop() ?? '')
+    for (const text of lines) {
+      if (!text.trim()) continue
+      const line = JSON.parse(text) as PullLine
+      if (line.done) {
+        if (line.error) throw new Error(line.error)
+        return
+      }
+      onLine(line)
+    }
+    if (done) throw new Error('connection lost')
+  }
 }
 
 export const api = {
@@ -113,6 +197,16 @@ export const api = {
   logout: () => request<AuthState>('POST', '/api/auth/logout'),
   changePassword: (current: string, next: string) =>
     request<{ changed: boolean }>('PUT', '/api/me/password', { current, new: next }),
+  reminder: (endpoint: string | undefined, signal?: AbortSignal) =>
+    request<ReminderState>(
+      'GET',
+      `/api/me/reminder${endpoint ? `?${new URLSearchParams({ endpoint })}` : ''}`,
+      undefined,
+      signal,
+    ),
+  saveReminder: (input: ReminderInput) => request<ReminderState>('PUT', '/api/me/reminder', input),
+  deleteReminder: (endpoint: string) =>
+    request<ReminderState>('DELETE', `/api/me/reminder?${new URLSearchParams({ endpoint })}`),
   users: (signal?: AbortSignal) => request<User[]>('GET', '/api/users', undefined, signal),
   createUser: (input: UserInput) => request<User>('POST', '/api/users', input),
   updateUser: (id: number, input: UserInput) => request<User>('PUT', `/api/users/${id}`, input),
@@ -120,10 +214,14 @@ export const api = {
   settings: (signal?: AbortSignal) => request<Setting[]>('GET', '/api/settings', undefined, signal),
   updateSettings: (changes: Record<string, string | null>) => request<Setting[]>('PUT', '/api/settings', changes),
   testService: (service: 'stt' | 'llm') => request<TestResult>('POST', `/api/settings/test/${service}`),
+  modelStatus: (signal?: AbortSignal) => request<ModelStatus>('GET', '/api/settings/model', undefined, signal),
+  pullModel,
   status: (signal?: AbortSignal) =>
     request<{ counts: Record<Status, number> }>('GET', '/api/status', undefined, signal),
   entries: (params: Record<string, string>, signal?: AbortSignal) =>
     request<Entry[]>('GET', `/api/entries?${new URLSearchParams(params)}`, undefined, signal),
+  persons: (scope: Scope, signal?: AbortSignal) =>
+    request<PersonCount[]>('GET', `/api/persons?scope=${scope}`, undefined, signal),
   entry: (id: number, signal?: AbortSignal) => request<Entry>('GET', `/api/entries/${id}`, undefined, signal),
   upload: (form: FormData) => request<Entry>('POST', '/api/entries', form),
   update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),

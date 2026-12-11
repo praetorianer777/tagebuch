@@ -19,6 +19,6 @@
     }
   },
   "files": {
-    "includes": ["web/src/**", "web/vite.config.ts"]
+    "includes": ["web/src/**", "web/vite.config.ts", "!!**/.claude"]
   }
 }

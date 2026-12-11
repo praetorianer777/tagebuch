@@ -13,17 +13,6 @@ import (
 	"github.com/praetorianer777/tagebuch/internal/kin"
 )
 
-// Errors the API maps to HTTP status codes.
-var (
-	ErrNotFound = errors.New("not found")
-	ErrInvalid  = errors.New("invalid")
-	ErrConflict = errors.New("conflict")
-)
-
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
-
 // Entry statuses.
 const (
 	StatusQueued      = "queued"
@@ -138,7 +127,7 @@ func (s *Store) CreateEntry(ctx context.Context, in NewEntry) (e Entry, created 
 			e, err := s.Entry(ctx, id)
 			return e, false, err
 		case err == nil:
-			return e, false, fmt.Errorf("%w: client id in use", ErrConflict)
+			return e, false, conflict("client_id_in_use", nil, "client id in use")
 		case !errors.Is(err, sql.ErrNoRows):
 			return e, false, err
 		}
@@ -218,8 +207,8 @@ func (s *Store) persons(ctx context.Context, ids []int64) (map[int64][]Person, e
 	return out, rows.Err()
 }
 
-// Filter narrows ListEntries; zero values do not filter, except that
-// either UserID or SharedOnly must be set.
+// Filter narrows ListEntries and Persons; zero values do not filter,
+// except that either UserID or SharedOnly must be set.
 type Filter struct {
 	// UserID lists that user's own entries.
 	UserID int64
@@ -229,11 +218,14 @@ type Filter struct {
 	Mood       string
 	Family     *bool
 	Query      string
-	Limit      int
+	// Person keeps entries mentioning someone with this name or mention,
+	// ignoring case.
+	Person string
+	Limit  int
 }
 
-// ListEntries returns matching entries, newest recording first.
-func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
+// where is the single place that decides which entries a filter may see.
+func (f Filter) where() (string, []any, error) {
 	var where []string
 	var args []any
 	switch {
@@ -244,7 +236,7 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		where = append(where, `e.user_id = ?`)
 		args = append(args, f.UserID)
 	default:
-		return nil, invalid("list needs a user or the shared entries")
+		return "", nil, invalid("list_scope", nil, "list needs a user or the shared entries")
 	}
 	if len(f.Statuses) > 0 {
 		where = append(where, `e.status IN (?`+strings.Repeat(",?", len(f.Statuses)-1)+`)`)
@@ -266,12 +258,35 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 		args = append(args, like, like, like, like)
 	}
+	if p := strings.TrimSpace(f.Person); p != "" {
+		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE lower(name) = lower(?)
+			OR lower(mention) = lower(?))`)
+		args = append(args, p, p)
+	}
+	return strings.Join(where, ` AND `), args, nil
+}
+
+// ListEntries returns matching entries, newest recording first.
+func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
 	limit := f.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
-	query := `SELECT ` + entryCols + entryFrom + ` WHERE ` + strings.Join(where, ` AND `) +
-		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit)
+	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+where+
+		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit), args...)
+}
+
+// ConfirmedEntries returns the confirmed entries of all accounts, private
+// ones included, for maintenance of the files.
+func (s *Store) ConfirmedEntries(ctx context.Context) ([]Entry, error) {
+	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.status = ? ORDER BY e.id`, StatusConfirmed)
+}
+
+func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]Entry, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -295,6 +310,98 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		list[i].Persons = append(list[i].Persons, persons[list[i].ID]...)
 	}
 	return list, err
+}
+
+// AllEntries returns every entry of the user, oldest recording first,
+// without the limit of ListEntries.
+func (s *Store) AllEntries(ctx context.Context, userID int64) ([]Entry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.user_id = ?
+		ORDER BY e.recorded_at, e.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Entry{}
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// One query by owner instead of an IN list, which could exceed SQLite's
+	// variable limit for a long diary.
+	prows, err := s.db.QueryContext(ctx, `SELECT p.entry_id, p.mention, p.name, p.relation FROM entry_persons p
+		JOIN entries e ON e.id = p.entry_id WHERE e.user_id = ? ORDER BY p.entry_id, p.position`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer prows.Close()
+	persons := map[int64][]Person{}
+	for prows.Next() {
+		var id int64
+		var p Person
+		if err := prows.Scan(&id, &p.Mention, &p.Name, &p.Relation); err != nil {
+			return nil, err
+		}
+		persons[id] = append(persons[id], p)
+	}
+	for i := range list {
+		list[i].Persons = append(list[i].Persons, persons[list[i].ID]...)
+	}
+	return list, prows.Err()
+}
+
+// SnapshotTo writes a consistent copy of the whole database to path, which
+// must not exist yet. It works while other connections write.
+func (s *Store) SnapshotTo(ctx context.Context, path string) error {
+	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, path)
+	return err
+}
+
+// PersonCount is someone mentioned in the entries of a filter.
+type PersonCount struct {
+	// Name is the name if one was given, otherwise the mention, spelled
+	// as in the latest entry.
+	Name     string `json:"name"`
+	Relation string `json:"relation"`
+	Count    int    `json:"count"`
+	// Latest is when the latest of those entries was recorded.
+	Latest string `json:"latest"`
+}
+
+// Persons lists the people mentioned in the entries matching the filter,
+// grouped by name (ignoring case) and relation, most frequent first.
+func (s *Store) Persons(ctx context.Context, f Filter) ([]PersonCount, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
+	// SQLite takes the bare column who from the row that holds max(), so
+	// a group shows the spelling of its latest entry.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT CASE WHEN p.name <> '' THEN p.name ELSE p.mention END AS who, p.relation, count(DISTINCT e.id),
+			max(e.recorded_at)
+		FROM entries e JOIN entry_persons p ON p.entry_id = e.id
+		WHERE `+where+`
+		GROUP BY lower(who), p.relation
+		ORDER BY count(DISTINCT e.id) DESC, lower(who), p.relation`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []PersonCount{}
+	for rows.Next() {
+		var p PersonCount
+		if err := rows.Scan(&p.Name, &p.Relation, &p.Count, &p.Latest); err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return list, rows.Err()
 }
 
 // NextWork returns the oldest entry of any user waiting for transcription
@@ -371,7 +478,7 @@ func (s *Store) Requeue(ctx context.Context, id, userID int64) error {
 		return err
 	}
 	if e.Status != StatusReview && e.Status != StatusFailed {
-		return fmt.Errorf("%w: only entries in review or failed can be processed again", ErrConflict)
+		return conflict("not_reprocessable", nil, "only entries in review or failed can be processed again")
 	}
 	next := StatusTranscribed
 	if e.Transcript == "" {
@@ -379,6 +486,8 @@ func (s *Store) Requeue(ctx context.Context, id, userID int64) error {
 	}
 	return s.exec(ctx, `UPDATE entries SET status = ?, error = '', updated_at = ? WHERE id = ?`, next, s.stamp(), id)
 }
+
+var errProcessing = conflict("entry_processing", nil, "the entry is still being processed")
 
 // EntryInput is what the owner can change on an entry.
 type EntryInput struct {
@@ -394,13 +503,13 @@ func (in *EntryInput) validate() error {
 	in.Title = strings.Join(strings.Fields(in.Title), " ")
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Mood != "" && !slices.Contains(Moods, in.Mood) {
-		return invalid("unknown mood %q", in.Mood)
+		return invalid("unknown_mood", map[string]any{"mood": in.Mood}, "unknown mood %q", in.Mood)
 	}
 	for i := range in.Persons {
 		p := &in.Persons[i]
 		p.Mention, p.Name = strings.TrimSpace(p.Mention), strings.TrimSpace(p.Name)
 		if p.Mention == "" && p.Name == "" {
-			return invalid("person %d has neither mention nor name", i+1)
+			return invalid("person_empty", map[string]any{"number": i + 1}, "person %d has neither mention nor name", i+1)
 		}
 		if p.Mention == "" {
 			p.Mention = p.Name
@@ -409,7 +518,7 @@ func (in *EntryInput) validate() error {
 			p.Relation = kin.Unknown
 		}
 		if !kin.Valid(p.Relation) {
-			return invalid("unknown relation %q", p.Relation)
+			return invalid("unknown_relation", map[string]any{"relation": p.Relation}, "unknown relation %q", p.Relation)
 		}
 	}
 	return nil
@@ -426,10 +535,10 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 		return Entry{}, err
 	}
 	if e.Status == StatusQueued || e.Status == StatusTranscribed {
-		return Entry{}, fmt.Errorf("%w: the entry is still being processed", ErrConflict)
+		return Entry{}, errProcessing
 	}
 	if e.Status == StatusConfirmed && in.Mood == "" {
-		return Entry{}, invalid("a confirmed entry needs a mood")
+		return Entry{}, invalid("mood_required", nil, "a confirmed entry needs a mood")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -445,7 +554,7 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 		return Entry{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return Entry{}, fmt.Errorf("%w: the entry is still being processed", ErrConflict)
+		return Entry{}, errProcessing
 	}
 	if err := replacePersons(ctx, tx, id, in.Persons); err != nil {
 		return Entry{}, err
@@ -463,13 +572,13 @@ func (s *Store) Confirm(ctx context.Context, id, userID int64) (Entry, error) {
 		return e, err
 	}
 	if e.Status != StatusReview && e.Status != StatusConfirmed {
-		return e, fmt.Errorf("%w: only entries in review can be confirmed", ErrConflict)
+		return e, conflict("not_in_review", nil, "only entries in review can be confirmed")
 	}
 	if e.Mood == "" {
-		return e, invalid("choose a mood before confirming")
+		return e, invalid("mood_required", nil, "choose a mood before confirming")
 	}
 	if strings.TrimSpace(e.Text) == "" {
-		return e, invalid("the entry has no text")
+		return e, invalid("text_required", nil, "the entry has no text")
 	}
 	if e.Status == StatusReview {
 		now := s.stamp()

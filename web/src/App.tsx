@@ -1,53 +1,90 @@
+import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { Link, NavLink, Navigate, Route, Routes } from 'react-router'
-import { useRegisterSW } from 'virtual:pwa-register/react'
-import { UNAUTHORIZED_EVENT, type User, api } from './api/client'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
+import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
+import { Icon, type IconName } from './components/Icon'
 import { useI18n } from './i18n'
+import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
+import { pageTitle, primary } from './lib/ui'
 import { flushPending } from './lib/uploads'
 import { Account } from './pages/Account'
 import { EntryPage } from './pages/EntryPage'
 import { Journal } from './pages/Journal'
 import { Login } from './pages/Login'
+import { People } from './pages/People'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
 
 export function App() {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const auth = useQuery({ queryKey: ['auth'], queryFn: api.authState, staleTime: Number.POSITIVE_INFINITY })
+  // No retries: without a network the app has to open at once, and the
+  // effect below tries again when the connection is back.
+  const auth = useQuery({
+    queryKey: ['auth'],
+    queryFn: api.authState,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
 
   useEffect(() => {
-    const onUnauthorized = () => qc.setQueryData(['auth'], { loggedIn: false })
+    const onUnauthorized = () => {
+      forgetUser()
+      qc.setQueryData(['auth'], { loggedIn: false })
+    }
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
   }, [qc])
 
+  useEffect(() => {
+    if (auth.data?.loggedIn && auth.data.user) rememberUser(auth.data.user)
+    else if (auth.data) forgetUser()
+  }, [auth.data])
+
+  const unauthorized = auth.error instanceof ApiError && auth.error.status === 401
+  useEffect(() => {
+    if (unauthorized) forgetUser()
+  }, [unauthorized])
+
+  const { isError, refetch } = auth
+  useEffect(() => {
+    if (!isError) return
+    const retry = () => void refetch()
+    window.addEventListener('online', retry)
+    const timer = setInterval(retry, 30000)
+    return () => {
+      window.removeEventListener('online', retry)
+      clearInterval(timer)
+    }
+  }, [isError, refetch])
+
   if (auth.isPending) return null
-  if (auth.isError) {
+  // A server behind a proxy that is down answers 502/503; that is offline
+  // too. Any other answer is the server speaking.
+  const unreachable = auth.isError && !unauthorized && (!(auth.error instanceof ApiError) || auth.error.status >= 500)
+  const me = auth.isError ? (unreachable ? rememberedUser() : null) : auth.data.loggedIn ? auth.data.user : undefined
+  if (unauthorized || (!auth.isError && !me)) return <Login />
+  if (!me) {
     return (
-      <main className="mx-auto max-w-md p-6">
+      <main className="mx-auto max-w-md space-y-4 p-6">
+        <h1 className={pageTitle}>Tagebuch</h1>
         <p role="alert">{t.app.offline}</p>
-        <button
-          type="button"
-          className="mt-4 rounded-lg bg-stone-900 px-4 py-2 text-white"
-          onClick={() => auth.refetch()}
-        >
+        <button type="button" className={primary} onClick={() => auth.refetch()}>
           {t.app.retry}
         </button>
       </main>
     )
   }
-  if (!auth.data.loggedIn || !auth.data.user) return <Login />
   return (
-    <MeContext.Provider value={auth.data.user}>
-      <Shell me={auth.data.user} />
+    <MeContext.Provider value={me}>
+      <Shell me={me} offline={auth.isError} />
     </MeContext.Provider>
   )
 }
 
-function Shell({ me }: { me: User }) {
+function Shell({ me, offline }: { me: User; offline: boolean }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const status = useQuery({
@@ -63,9 +100,11 @@ function Shell({ me }: { me: User }) {
 
   useEffect(() => {
     const flush = () =>
-      void flushPending(me.id).then((r) => {
-        if (r.uploaded > 0) void qc.invalidateQueries()
-      })
+      void flushPending(me.id)
+        .then((r) => {
+          if (r.uploaded > 0) void qc.invalidateQueries()
+        })
+        .catch(() => undefined)
     flush()
     window.addEventListener('online', flush)
     const t = setInterval(flush, 60000)
@@ -75,30 +114,55 @@ function Shell({ me }: { me: User }) {
     }
   }, [qc, me.id])
 
-  const tab = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-500'}`
+  const location = useLocation()
+  const people = location.pathname === '/people'
+  const familyPeople = people && new URLSearchParams(location.search).get('scope') === 'family'
+  const journalActive = people && !familyPeople
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+    <div className="flex min-h-dvh flex-col">
+      {offline && (
+        <p role="status" className="bg-surface-2 px-4 py-2 text-center text-sm text-ink">
+          {t.app.offlineMode}
+        </p>
+      )}
       {needRefresh && (
-        <div className="flex items-center justify-between gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-950">
+        <div className="flex items-center justify-center gap-3 bg-amber-100 px-4 text-sm text-amber-950">
           {t.app.update}
-          <button type="button" className="font-semibold underline" onClick={() => updateServiceWorker(true)}>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center px-2 font-semibold underline underline-offset-4"
+            onClick={() => updateServiceWorker(true)}
+          >
             {t.app.reload}
           </button>
         </div>
       )}
-      <header className="flex items-center justify-end px-4 pt-3 text-sm text-stone-500">
-        <Link to="/account" className="rounded-full px-3 py-1 hover:bg-stone-100 dark:hover:bg-stone-800">
-          {me.displayName} ⚙
-        </Link>
+      <header className="sticky top-0 z-10 border-b border-line bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-xl items-center justify-between gap-3 px-4">
+          <span className="font-display text-xl font-semibold text-ink">Tagebuch</span>
+          <Link
+            to="/account"
+            aria-label={t.app.account(me.displayName)}
+            className="-mr-1.5 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-1 hover:bg-surface-2 sm:pl-3"
+          >
+            <span className="hidden text-sm text-muted sm:inline">{me.displayName}</span>
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent"
+            >
+              {initial(me.displayName || me.username)}
+            </span>
+          </Link>
+        </div>
       </header>
-      <main className="flex-1 px-4 pt-1 pb-24">
+      <main className="mx-auto w-full max-w-xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <Routes>
           <Route path="/" element={<Record />} />
           <Route path="/review" element={<Review />} />
           <Route path="/journal" element={<Journal scope="mine" />} />
           <Route path="/family" element={<Journal scope="family" />} />
+          <Route path="/people" element={<People />} />
           <Route path="/entry/:id" element={<EntryPage />} />
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -106,41 +170,69 @@ function Shell({ me }: { me: User }) {
       </main>
       <nav
         aria-label={t.app.nav}
-        className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-stone-800 dark:bg-stone-900/95"
+        className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
-        <div className="mx-auto flex max-w-2xl">
-          <NavLink to="/" end className={tab}>
-            <span aria-hidden="true" className="text-xl">
-              🎙️
-            </span>
-            {t.app.record}
-          </NavLink>
-          <NavLink to="/review" className={tab}>
-            <span aria-hidden="true" className="relative text-xl">
-              ✅
-              {toReview > 0 && (
-                <span className="absolute -top-1 -right-3 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">
-                  {toReview}
-                </span>
-              )}
-            </span>
-            {t.app.review}
-            {toReview > 0 && <span className="sr-only">{t.app.open(toReview)}</span>}
-          </NavLink>
-          <NavLink to="/journal" className={tab}>
-            <span aria-hidden="true" className="text-xl">
-              📖
-            </span>
-            {t.app.journal}
-          </NavLink>
-          <NavLink to="/family" className={tab}>
-            <span aria-hidden="true" className="text-xl">
-              👪
-            </span>
-            {t.app.family}
-          </NavLink>
+        <div className="mx-auto flex max-w-xl">
+          <NavItem to="/" end icon="mic" label={t.app.record} />
+          <NavItem
+            to="/review"
+            icon="check"
+            label={t.app.review}
+            badge={toReview > 0 ? toReview : undefined}
+            extra={toReview > 0 ? t.app.open(toReview) : undefined}
+          />
+          <NavItem to="/journal" icon="book" label={t.app.journal} alsoActive={journalActive} />
+          <NavItem to="/family" icon="family" label={t.app.family} alsoActive={familyPeople} />
         </div>
       </nav>
     </div>
+  )
+}
+
+function initial(name: string) {
+  return Array.from(name.trim())[0]?.toUpperCase() ?? '?'
+}
+
+function NavItem(props: {
+  to: string
+  end?: boolean
+  icon: IconName
+  label: string
+  alsoActive?: boolean
+  badge?: number
+  extra?: string
+}) {
+  return (
+    <NavLink
+      to={props.to}
+      end={props.end}
+      className={({ isActive }) =>
+        `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-sm ${
+          isActive || props.alsoActive ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-ink'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            className={`relative flex h-8 w-16 items-center justify-center rounded-full transition-colors ${
+              isActive || props.alsoActive ? 'bg-accent-soft' : ''
+            }`}
+          >
+            <Icon name={props.icon} />
+            {props.badge !== undefined && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 right-1 min-w-5 rounded-full bg-rose-600 px-1.5 text-center text-xs leading-5 font-bold text-white"
+              >
+                {props.badge}
+              </span>
+            )}
+          </span>
+          {props.label}
+          {props.extra && <span className="sr-only">{props.extra}</span>}
+        </>
+      )}
+    </NavLink>
   )
 }
