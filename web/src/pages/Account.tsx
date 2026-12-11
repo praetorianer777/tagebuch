@@ -1,15 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api, type User } from '../api/client'
+import { InstallSection } from '../components/Install'
 import { ReminderSettings } from '../components/ReminderSettings'
 import { ServiceSettings } from '../components/ServiceSettings'
 import { LanguageSelect, useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useMe } from '../lib/me'
+import { card, checkRow, field, hint, pageTitle, primary, secondary, textButton } from '../lib/ui'
 
-const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900'
-const button =
-  'rounded-lg bg-stone-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-white dark:text-stone-900'
+const section = `${card} space-y-3 p-4`
 
 export function Account() {
   const { t } = useI18n()
@@ -23,21 +23,22 @@ export function Account() {
     },
   })
   return (
-    <section className="space-y-8">
+    <section className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold">{me.displayName}</h1>
-        <p className="text-sm text-stone-500">
+        <h1 className={pageTitle}>{me.displayName}</h1>
+        <p className={hint}>
           {t.account.signedInAs(me.username)}
           {me.isAdmin && ` · ${t.account.admin}`}
         </p>
       </div>
       <LanguageSelect />
+      <InstallSection />
       <ReminderSettings />
       <ChangePassword />
       <Backup />
       {me.isAdmin && <Users />}
       {me.isAdmin && <ServiceSettings />}
-      <button type="button" className="underline" onClick={() => logout.mutate()}>
+      <button type="button" className={secondary} onClick={() => logout.mutate()}>
         {t.account.logout}
       </button>
     </section>
@@ -60,10 +61,10 @@ function ChangePassword() {
     change.mutate()
   }
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={submit} className={section}>
       <h2 className="text-lg font-semibold">{t.account.changePassword}</h2>
       <label className="block">
-        <span className="mb-1 block text-sm">{t.account.current}</span>
+        <span className="mb-1 block text-sm font-medium">{t.account.current}</span>
         <input
           type="password"
           autoComplete="current-password"
@@ -74,7 +75,7 @@ function ChangePassword() {
         />
       </label>
       <label className="block">
-        <span className="mb-1 block text-sm">{t.account.newPassword}</span>
+        <span className="mb-1 block text-sm font-medium">{t.account.newPassword}</span>
         <input
           type="password"
           autoComplete="new-password"
@@ -86,16 +87,16 @@ function ChangePassword() {
         />
       </label>
       {change.isError && (
-        <p role="alert" className="text-rose-700 dark:text-rose-400">
+        <p role="alert" className="text-danger">
           {errorText(t, change.error)}
         </p>
       )}
       {change.isSuccess && (
-        <p role="status" className="text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-success">
           {t.account.changed}
         </p>
       )}
-      <button type="submit" className={button} disabled={change.isPending}>
+      <button type="submit" className={primary} disabled={change.isPending}>
         {t.account.change}
       </button>
     </form>
@@ -106,16 +107,16 @@ function Backup() {
   const { t } = useI18n()
   const me = useMe()
   return (
-    <div className="space-y-3">
+    <div className={section}>
       <h2 className="text-lg font-semibold">{t.backup.title}</h2>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{t.backup.exportHint}</p>
-      <a href="/api/export" download className={`inline-block ${button}`}>
+      <p className={hint}>{t.backup.exportHint}</p>
+      <a href="/api/export" download className={secondary}>
         {t.backup.export}
       </a>
       {me.isAdmin && (
         <>
-          <p className="text-sm text-stone-600 dark:text-stone-400">{t.backup.fullHint}</p>
-          <a href="/api/backup" download className={`inline-block ${button}`}>
+          <p className={hint}>{t.backup.fullHint}</p>
+          <a href="/api/backup" download className={secondary}>
             {t.backup.full}
           </a>
         </>
@@ -129,9 +130,9 @@ function Users() {
   const users = useQuery({ queryKey: ['users'], queryFn: ({ signal }) => api.users(signal) })
   const [adding, setAdding] = useState(false)
   return (
-    <div className="space-y-3">
+    <div className={section}>
       <h2 className="text-lg font-semibold">{t.account.accounts}</h2>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{t.account.accountsHint}</p>
+      <p className={hint}>{t.account.accountsHint}</p>
       {users.isError && <p role="alert">{t.common.loadFailed(errorText(t, users.error))}</p>}
       <ul className="space-y-2">
         {users.data?.map((u) => (
@@ -141,7 +142,7 @@ function Users() {
       {adding ? (
         <UserForm onDone={() => setAdding(false)} />
       ) : (
-        <button type="button" className="underline" onClick={() => setAdding(true)}>
+        <button type="button" className={`${textButton} -ml-2 text-accent`} onClick={() => setAdding(true)}>
           {t.account.add}
         </button>
       )}
@@ -155,18 +156,18 @@ function UserRow({ user }: { user: User }) {
   const [editing, setEditing] = useState(false)
   if (editing) return <UserForm user={user} onDone={() => setEditing(false)} />
   return (
-    <li className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 p-3 dark:border-stone-800">
+    <li className="flex items-center justify-between gap-3 rounded-xl border border-line py-2 pr-2 pl-3">
       <div>
         <div className="font-medium">
           {user.displayName}
-          {user.isAdmin && <span className="ml-2 text-xs text-stone-500">{t.account.admin}</span>}
-          {user.id === me.id && <span className="ml-2 text-xs text-stone-500">{t.account.you}</span>}
+          {user.isAdmin && <span className="ml-2 text-sm font-normal text-muted">{t.account.admin}</span>}
+          {user.id === me.id && <span className="ml-2 text-sm font-normal text-muted">{t.account.you}</span>}
         </div>
-        <div className="text-sm text-stone-500">
+        <div className="text-sm text-muted">
           {user.username} · {t.account.entries(user.entries)}
         </div>
       </div>
-      <button type="button" className="text-sm underline" onClick={() => setEditing(true)}>
+      <button type="button" className={`${textButton} text-accent`} onClick={() => setEditing(true)}>
         {t.account.edit}
       </button>
     </li>
@@ -212,10 +213,10 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
 
   return (
     <li className="list-none">
-      <form onSubmit={submit} className="space-y-3 rounded-xl border border-stone-300 p-4 dark:border-stone-700">
+      <form onSubmit={submit} className="space-y-3 rounded-xl border border-line-strong p-4">
         {!user && (
           <label className="block">
-            <span className="mb-1 block text-sm">{t.account.username}</span>
+            <span className="mb-1 block text-sm font-medium">{t.account.username}</span>
             <input
               required
               autoCapitalize="none"
@@ -227,7 +228,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
           </label>
         )}
         <label className="block">
-          <span className="mb-1 block text-sm">{t.account.displayName}</span>
+          <span className="mb-1 block text-sm font-medium">{t.account.displayName}</span>
           <input
             className={field}
             value={displayName}
@@ -236,7 +237,9 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-sm">{user ? t.account.keepPassword : t.account.startPassword}</span>
+          <span className="mb-1 block text-sm font-medium">
+            {user ? t.account.keepPassword : t.account.startPassword}
+          </span>
           <input
             type="password"
             autoComplete="new-password"
@@ -247,40 +250,41 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        <label className="flex items-center gap-3">
-          <input type="checkbox" className="h-5 w-5" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
+        <label className={checkRow}>
+          <input
+            type="checkbox"
+            className="h-6 w-6 shrink-0 accent-accent"
+            checked={isAdmin}
+            onChange={(e) => setIsAdmin(e.target.checked)}
+          />
           {t.account.isAdmin}
         </label>
         {error && (
-          <p role="alert" className="text-rose-700 dark:text-rose-400">
+          <p role="alert" className="text-danger">
             {errorText(t, error)}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-4">
-          <button type="submit" className={button} disabled={save.isPending}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="submit" className={primary} disabled={save.isPending}>
             {user ? t.account.save : t.account.create}
           </button>
-          <button type="button" className="underline" onClick={onDone}>
+          <button type="button" className={textButton} onClick={onDone}>
             {t.common.cancel}
           </button>
           {user &&
             user.id !== me.id &&
             (confirmDelete ? (
-              <span className="flex flex-wrap gap-3 text-sm">
-                {t.account.deleteQuestion(user.entries)}
-                <button type="button" className="font-semibold text-rose-700 underline" onClick={() => remove.mutate()}>
+              <span className="flex flex-wrap items-center gap-x-4">
+                <span>{t.account.deleteQuestion(user.entries)}</span>
+                <button type="button" className={`${textButton} text-danger`} onClick={() => remove.mutate()}>
                   {t.account.yesDelete}
                 </button>
-                <button type="button" className="underline" onClick={() => setConfirmDelete(false)}>
+                <button type="button" className={textButton} onClick={() => setConfirmDelete(false)}>
                   {t.account.no}
                 </button>
               </span>
             ) : (
-              <button
-                type="button"
-                className="text-rose-700 underline dark:text-rose-400"
-                onClick={() => setConfirmDelete(true)}
-              >
+              <button type="button" className={`${textButton} text-danger`} onClick={() => setConfirmDelete(true)}>
                 {t.account.deleteAccount}
               </button>
             ))}
