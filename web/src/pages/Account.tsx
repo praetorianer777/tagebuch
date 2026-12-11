@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
-import { type User, api } from '../api/client'
-import { LanguageSelect, useI18n } from '../i18n'
+import { api, type User } from '../api/client'
 import { ServiceSettings } from '../components/ServiceSettings'
+import { LanguageSelect, useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 import { useMe } from '../lib/me'
 
 const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900'
@@ -83,7 +84,7 @@ function ChangePassword() {
       </label>
       {change.isError && (
         <p role="alert" className="text-rose-700 dark:text-rose-400">
-          {change.error.message.includes('current password') ? t.account.wrongCurrent : change.error.message}
+          {errorText(t, change.error)}
         </p>
       )}
       {change.isSuccess && (
@@ -106,7 +107,7 @@ function Users() {
     <div className="space-y-3">
       <h2 className="text-lg font-semibold">{t.account.accounts}</h2>
       <p className="text-sm text-stone-600 dark:text-stone-400">{t.account.accountsHint}</p>
-      {users.isError && <p role="alert">{t.common.loadFailed(users.error.message)}</p>}
+      {users.isError && <p role="alert">{t.common.loadFailed(errorText(t, users.error))}</p>}
       <ul className="space-y-2">
         {users.data?.map((u) => (
           <UserRow key={u.id} user={u} />
@@ -227,7 +228,7 @@ function UserForm({ user, onDone }: { user?: User; onDone: () => void }) {
         </label>
         {error && (
           <p role="alert" className="text-rose-700 dark:text-rose-400">
-            {error.message}
+            {errorText(t, error)}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-4">

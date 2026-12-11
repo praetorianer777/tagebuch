@@ -2,10 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 import { formatDuration } from '../lib/labels'
-import { type Recording, useRecorder } from '../lib/useRecorder'
 import { useMe } from '../lib/me'
-import { UPLOADS_CHANGED, addPending, flushPending, listPending } from '../lib/uploads'
+import { addPending, flushPending, listPending, UPLOADS_CHANGED } from '../lib/uploads'
+import { type Recording, useRecorder } from '../lib/useRecorder'
 
 export function Record() {
   const qc = useQueryClient()
@@ -39,14 +40,14 @@ export function Record() {
       const r = await flushPending(me.id)
       if (r.uploaded > 0) void qc.invalidateQueries()
       setMessage(
-        r.left === 0 && !r.error
+        r.left === 0 && r.error === undefined
           ? {
               kind: 'ok',
               text: t.record.saved,
             }
           : {
               kind: 'warn',
-              text: t.record.later(r.error ?? 'offline'),
+              text: t.record.later(r.error === undefined ? 'offline' : errorText(t, r.error)),
             },
       )
     },

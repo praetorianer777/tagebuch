@@ -13,17 +13,6 @@ import (
 	"github.com/praetorianer777/tagebuch/internal/kin"
 )
 
-// Errors the API maps to HTTP status codes.
-var (
-	ErrNotFound = errors.New("not found")
-	ErrInvalid  = errors.New("invalid")
-	ErrConflict = errors.New("conflict")
-)
-
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
-}
-
 // Entry statuses.
 const (
 	StatusQueued      = "queued"
@@ -138,7 +127,7 @@ func (s *Store) CreateEntry(ctx context.Context, in NewEntry) (e Entry, created 
 			e, err := s.Entry(ctx, id)
 			return e, false, err
 		case err == nil:
-			return e, false, fmt.Errorf("%w: client id in use", ErrConflict)
+			return e, false, conflict("client_id_in_use", nil, "client id in use")
 		case !errors.Is(err, sql.ErrNoRows):
 			return e, false, err
 		}
@@ -244,7 +233,7 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		where = append(where, `e.user_id = ?`)
 		args = append(args, f.UserID)
 	default:
-		return nil, invalid("list needs a user or the shared entries")
+		return nil, invalid("list_scope", nil, "list needs a user or the shared entries")
 	}
 	if len(f.Statuses) > 0 {
 		where = append(where, `e.status IN (?`+strings.Repeat(",?", len(f.Statuses)-1)+`)`)
@@ -371,7 +360,7 @@ func (s *Store) Requeue(ctx context.Context, id, userID int64) error {
 		return err
 	}
 	if e.Status != StatusReview && e.Status != StatusFailed {
-		return fmt.Errorf("%w: only entries in review or failed can be processed again", ErrConflict)
+		return conflict("not_reprocessable", nil, "only entries in review or failed can be processed again")
 	}
 	next := StatusTranscribed
 	if e.Transcript == "" {
@@ -379,6 +368,8 @@ func (s *Store) Requeue(ctx context.Context, id, userID int64) error {
 	}
 	return s.exec(ctx, `UPDATE entries SET status = ?, error = '', updated_at = ? WHERE id = ?`, next, s.stamp(), id)
 }
+
+var errProcessing = conflict("entry_processing", nil, "the entry is still being processed")
 
 // EntryInput is what the owner can change on an entry.
 type EntryInput struct {
@@ -394,13 +385,13 @@ func (in *EntryInput) validate() error {
 	in.Title = strings.Join(strings.Fields(in.Title), " ")
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Mood != "" && !slices.Contains(Moods, in.Mood) {
-		return invalid("unknown mood %q", in.Mood)
+		return invalid("unknown_mood", map[string]any{"mood": in.Mood}, "unknown mood %q", in.Mood)
 	}
 	for i := range in.Persons {
 		p := &in.Persons[i]
 		p.Mention, p.Name = strings.TrimSpace(p.Mention), strings.TrimSpace(p.Name)
 		if p.Mention == "" && p.Name == "" {
-			return invalid("person %d has neither mention nor name", i+1)
+			return invalid("person_empty", map[string]any{"number": i + 1}, "person %d has neither mention nor name", i+1)
 		}
 		if p.Mention == "" {
 			p.Mention = p.Name
@@ -409,7 +400,7 @@ func (in *EntryInput) validate() error {
 			p.Relation = kin.Unknown
 		}
 		if !kin.Valid(p.Relation) {
-			return invalid("unknown relation %q", p.Relation)
+			return invalid("unknown_relation", map[string]any{"relation": p.Relation}, "unknown relation %q", p.Relation)
 		}
 	}
 	return nil
@@ -426,10 +417,10 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 		return Entry{}, err
 	}
 	if e.Status == StatusQueued || e.Status == StatusTranscribed {
-		return Entry{}, fmt.Errorf("%w: the entry is still being processed", ErrConflict)
+		return Entry{}, errProcessing
 	}
 	if e.Status == StatusConfirmed && in.Mood == "" {
-		return Entry{}, invalid("a confirmed entry needs a mood")
+		return Entry{}, invalid("mood_required", nil, "a confirmed entry needs a mood")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -445,7 +436,7 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 		return Entry{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return Entry{}, fmt.Errorf("%w: the entry is still being processed", ErrConflict)
+		return Entry{}, errProcessing
 	}
 	if err := replacePersons(ctx, tx, id, in.Persons); err != nil {
 		return Entry{}, err
@@ -463,13 +454,13 @@ func (s *Store) Confirm(ctx context.Context, id, userID int64) (Entry, error) {
 		return e, err
 	}
 	if e.Status != StatusReview && e.Status != StatusConfirmed {
-		return e, fmt.Errorf("%w: only entries in review can be confirmed", ErrConflict)
+		return e, conflict("not_in_review", nil, "only entries in review can be confirmed")
 	}
 	if e.Mood == "" {
-		return e, invalid("choose a mood before confirming")
+		return e, invalid("mood_required", nil, "choose a mood before confirming")
 	}
 	if strings.TrimSpace(e.Text) == "" {
-		return e, invalid("the entry has no text")
+		return e, invalid("text_required", nil, "the entry has no text")
 	}
 	if e.Status == StatusReview {
 		now := s.stamp()

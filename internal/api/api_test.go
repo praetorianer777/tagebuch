@@ -135,6 +135,17 @@ func (c *client) do(req *http.Request, want int, out any) {
 	}
 }
 
+// fail makes a request that must fail with the given status and error code.
+func (c *client) fail(method, path string, body any, want int, code string) errorBody {
+	c.e.t.Helper()
+	var got errorBody
+	c.call(method, path, body, want, &got)
+	if got.Code != code || got.Error == "" {
+		c.e.t.Fatalf("%s %s: error %+v, want code %q", method, path, got, code)
+	}
+	return got
+}
+
 // A minimal WebM (EBML) header is enough for content sniffing.
 var webm = append([]byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0x82, 0x84, 'w', 'e', 'b', 'm'},
 	bytes.Repeat([]byte{0}, 600)...)
@@ -170,9 +181,10 @@ func (e *env) work() {
 func TestLoginRequired(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
-	c.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
-	c.call("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "falsch"},
-		http.StatusUnauthorized, nil)
+	c.fail("GET", "/api/entries", nil, http.StatusUnauthorized, "login_required")
+	c.fail("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "falsch"},
+		http.StatusUnauthorized, "wrong_credentials")
+	c.fail("POST", "/api/auth/login", nil, http.StatusBadRequest, "invalid_json")
 	c.call("POST", "/api/auth/login", map[string]string{"username": "Admin", "password": "geheim123"}, http.StatusOK, nil)
 	var state struct {
 		LoggedIn bool       `json:"loggedIn"`
@@ -200,9 +212,18 @@ func TestRecordReviewConfirm(t *testing.T) {
 	if again.ID != created.ID {
 		t.Fatalf("repeated upload created entry %d, want %d", again.ID, created.ID)
 	}
-	c.upload("c-2", []byte("not audio at all"), http.StatusUnsupportedMediaType, nil)
+	var unsupported errorBody
+	c.upload("c-2", []byte("not audio at all"), http.StatusUnsupportedMediaType, &unsupported)
+	if unsupported.Code != "unsupported_audio" {
+		t.Fatalf("unsupported upload: %+v", unsupported)
+	}
 
-	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), store.EntryInput{Text: "x"}, http.StatusConflict, nil)
+	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), store.EntryInput{Text: "x"}, http.StatusConflict,
+		"entry_processing")
+	c.fail("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusConflict, "not_in_review")
+	c.fail("GET", "/api/entries/999", nil, http.StatusNotFound, "not_found")
+	c.fail("GET", "/api/entries/abc", nil, http.StatusNotFound, "not_found")
+	c.fail("GET", "/api/nope", nil, http.StatusNotFound, "not_found")
 
 	e.work()
 	var got store.Entry
@@ -221,7 +242,12 @@ func TestRecordReviewConfirm(t *testing.T) {
 	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), in, http.StatusOK, nil)
 	bad := in
 	bad.Persons = []store.Person{{Mention: "Lena", Relation: "daughterx"}}
-	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, nil)
+	res := c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_relation")
+	if res.Params["relation"] != "daughterx" {
+		t.Fatalf("params: %+v", res.Params)
+	}
+	bad.Persons, bad.Mood = nil, "happy"
+	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_mood")
 
 	var confirmed store.Entry
 	c.call("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusOK, &confirmed)
@@ -242,13 +268,13 @@ func TestRecordReviewConfirm(t *testing.T) {
 
 	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/entries/%d/audio", e.srv.URL, created.ID), nil)
 	req.Header.Set("Range", "bytes=0-3")
-	res, err := c.http.Do(req)
+	audio, err := c.http.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusPartialContent || res.Header.Get("Content-Type") != "audio/webm" {
-		t.Fatalf("audio: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	audio.Body.Close()
+	if audio.StatusCode != http.StatusPartialContent || audio.Header.Get("Content-Type") != "audio/webm" {
+		t.Fatalf("audio: %d %s", audio.StatusCode, audio.Header.Get("Content-Type"))
 	}
 
 	var list []store.Entry
@@ -271,7 +297,7 @@ func TestPrivateAndShared(t *testing.T) {
 	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
 		http.StatusCreated, &oma)
 	o := e.login("oma", "kuchen123")
-	o.call("GET", "/api/users", nil, http.StatusForbidden, nil)
+	o.fail("GET", "/api/users", nil, http.StatusForbidden, "admins_only")
 
 	var entry store.Entry
 	o.upload("o-1", webm, http.StatusCreated, &entry)
@@ -289,7 +315,11 @@ func TestPrivateAndShared(t *testing.T) {
 		t.Fatalf("admin sees others' entries: %+v", list)
 	}
 	o.upload("o-1", webm, http.StatusOK, nil)
-	admin.upload("o-1", webm, http.StatusConflict, nil)
+	var inUse errorBody
+	admin.upload("o-1", webm, http.StatusConflict, &inUse)
+	if inUse.Code != "client_id_in_use" {
+		t.Fatalf("foreign client id: %+v", inUse)
+	}
 
 	var got store.Entry
 	o.call("GET", path, nil, http.StatusOK, &got)
@@ -334,17 +364,28 @@ func TestAccounts(t *testing.T) {
 	}
 	admin.call("GET", "/api/auth/state", nil, http.StatusOK, &me)
 
-	admin.call("POST", "/api/users", store.UserInput{Username: "Bad Name", Password: "lang genug"}, http.StatusBadRequest, nil)
-	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "kurz"}, http.StatusBadRequest, nil)
+	admin.fail("POST", "/api/users", store.UserInput{Username: "Bad Name", Password: "lang genug"}, http.StatusBadRequest,
+		"invalid_username")
+	short := admin.fail("POST", "/api/users", store.UserInput{Username: "ben", Password: "kurz"}, http.StatusBadRequest,
+		"password_too_short")
+	if short.Params["min"] != float64(store.MinPasswordLength) || strings.HasPrefix(short.Error, "invalid") {
+		t.Fatalf("short password: %+v", short)
+	}
 	var ben store.User
 	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "lang genug"}, http.StatusCreated, &ben)
-	admin.call("POST", "/api/users", store.UserInput{Username: "BEN", Password: "lang genug"}, http.StatusConflict, nil)
+	taken := admin.fail("POST", "/api/users", store.UserInput{Username: "BEN", Password: "lang genug"},
+		http.StatusConflict, "username_taken")
+	if taken.Params["username"] != "ben" {
+		t.Fatalf("taken: %+v", taken)
+	}
 
-	admin.call("PUT", fmt.Sprintf("/api/users/%d", me.User.ID), store.UserInput{DisplayName: "Steve"}, http.StatusConflict, nil)
-	admin.call("DELETE", fmt.Sprintf("/api/users/%d", me.User.ID), nil, http.StatusConflict, nil)
+	admin.fail("PUT", fmt.Sprintf("/api/users/%d", me.User.ID), store.UserInput{DisplayName: "Steve"},
+		http.StatusConflict, "last_admin")
+	admin.fail("DELETE", fmt.Sprintf("/api/users/%d", me.User.ID), nil, http.StatusConflict, "delete_self")
 
 	b := e.login("ben", "lang genug")
-	b.call("PUT", "/api/me/password", map[string]string{"current": "falsch", "new": "noch länger"}, http.StatusBadRequest, nil)
+	b.fail("PUT", "/api/me/password", map[string]string{"current": "falsch", "new": "noch länger"},
+		http.StatusBadRequest, "wrong_current_password")
 	b.call("PUT", "/api/me/password", map[string]string{"current": "lang genug", "new": "noch länger"}, http.StatusOK, nil)
 	b.call("GET", "/api/entries", nil, http.StatusOK, nil)
 	e.login("ben", "noch länger")
@@ -405,11 +446,17 @@ func TestSettings(t *testing.T) {
 	}
 
 	bad := "gemini"
-	admin.call("PUT", "/api/settings", map[string]*string{services.LLMAPI: &bad}, http.StatusBadRequest, nil)
-	badURL := "ftp://x"
-	admin.call("PUT", "/api/settings", map[string]*string{services.STTURL: &badURL}, http.StatusBadRequest, nil)
-	admin.call("PUT", "/api/settings", map[string]*string{"nope": &bad}, http.StatusBadRequest, nil)
-	admin.call("POST", "/api/settings/test/nope", nil, http.StatusBadRequest, nil)
+	choice := admin.fail("PUT", "/api/settings", map[string]*string{services.LLMAPI: &bad}, http.StatusBadRequest,
+		"setting_choice")
+	if choice.Params["name"] != services.LLMAPI || choice.Params["value"] != "gemini" {
+		t.Fatalf("choice: %+v", choice)
+	}
+	badURL, empty := "ftp://x", ""
+	admin.fail("PUT", "/api/settings", map[string]*string{services.STTURL: &badURL}, http.StatusBadRequest, "setting_url")
+	admin.fail("PUT", "/api/settings", map[string]*string{services.LLMModel: &empty}, http.StatusBadRequest,
+		"setting_empty")
+	admin.fail("PUT", "/api/settings", map[string]*string{"nope": &bad}, http.StatusBadRequest, "unknown_setting")
+	admin.fail("POST", "/api/settings/test/nope", nil, http.StatusBadRequest, "unknown_service")
 }
 
 func TestSPAFallback(t *testing.T) {

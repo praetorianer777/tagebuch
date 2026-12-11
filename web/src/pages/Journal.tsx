@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 import { moods } from '../lib/labels'
 
 export function Journal({ scope }: { scope: 'mine' | 'family' }) {
@@ -74,7 +75,7 @@ export function Journal({ scope }: { scope: 'mine' | 'family' }) {
           {t.journal.familyFilter}
         </button>
       </div>
-      {list.isError && <p role="alert">{t.common.loadFailed(list.error.message)}</p>}
+      {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && list.data.length === 0 && (
         <p className="text-stone-600 dark:text-stone-400">
           {q || mood || family ? t.journal.noMatch : scope === 'family' ? t.journal.noneShared : t.journal.none}
