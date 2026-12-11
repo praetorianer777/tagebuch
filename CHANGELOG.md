@@ -2,13 +2,40 @@
 
 ## [Unreleased]
 
-## [0.2.1] - 2026-12-11
-
 ### Added
 
 - `tagebuch reset-password <username>` gives an account a new random password from the server's command line,
   for an admin who is locked out (`docker compose exec tagebuch tagebuch reset-password <username>`).
 - `tagebuch version` prints the version.
+- HTTPS without your own reverse proxy: add `https` to `COMPOSE_PROFILES` and set `TAGEBUCH_DOMAIN`, and the
+  bundled Caddy fetches a Let's Encrypt certificate. The README also explains HTTPS through your own proxy or
+  `tailscale serve`, and has a checklist for testing on iPhone and Android.
+- “Download my diary” on the account page: a ZIP of your own entries with recordings, Markdown files and all
+  fields in `entries.json`.
+- Admins can download a full backup (database and all recordings) on the account page, or write one from the
+  command line with `tagebuch backup <file.zip>`, also while the server runs.
+- A “People” tab in the diary and family views lists everyone mentioned, how often and when last; a name leads
+  to all entries about that person, and the people on an entry link there too.
+- Admins can download the Ollama language model from ⚙ → Services, with a progress bar; the page shows whether
+  the model is on the server. The download goes on when the phone locks its screen.
+- Optional daily reminder: a notification on each device at a time of your choice, skipped on days you already
+  recorded something. It needs HTTPS; on iPhone and iPad it works in the app added to the home screen.
+
+### Changed
+
+- Error messages from the server are shown in the interface language.
+- Markdown files of entries confirmed before 0.2.0 are rewritten once with English keys on the next server
+  start, so all files share one format.
+
+### Fixed
+
+- Voice memos and other M4A recordings from iPhones were rejected as an unsupported format.
+- The microphone no longer stays on when the browser cannot record, and the level meter moves on Safari.
+- The installed app can record without a network: it opens for the account last logged in on the phone, shows
+  that it is offline, and uploads the recordings once the server is back. Before, it only showed that the server
+  could not be reached.
+
+## [0.2.0] - 2026-12-11
 
 ### Added
 
