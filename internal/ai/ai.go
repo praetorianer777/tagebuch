@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/praetorianer777/tagebuch/internal/category"
 )
 
 // ErrUnavailable marks failures that say nothing about the entry itself
@@ -123,12 +125,18 @@ type Mention struct {
 }
 
 // Result is the model's proposal for an entry. Mood is one of positive,
-// negative, informative.
+// negative, informative; Kind, Period, Places and Topics are cleaned up as
+// described in package category, so invalid values from the model are
+// dropped rather than failing the entry.
 type Result struct {
 	Title   string
 	Mood    string
 	Family  bool
 	Persons []Mention
+	Kind    string
+	Period  string
+	Places  []string
+	Topics  []string
 }
 
 // Classifier asks a language model for a proposal, constrained to a JSON
@@ -154,6 +162,13 @@ const (
 // for entries in any language, the title comes in the entry's language.
 var moods = []string{"positive", "negative", "informative"}
 
+// periodPattern constrains period to the GEDCOM dates category accepts;
+// without it the model wrote "1960-1989" or "1975-05-12".
+var periodPattern = func() string {
+	d := `(([0-9]{1,2} )?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) )?[0-9]{3,4}`
+	return `^(|((ABT|CAL|EST|BEF|AFT|TO) )?` + d + `|BET ` + d + ` AND ` + d + `|FROM ` + d + `( TO ` + d + `)?)$`
+}()
+
 var schema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
@@ -172,12 +187,18 @@ var schema = map[string]any{
 				"additionalProperties": false,
 			},
 		},
+		"kind":   map[string]any{"type": "string", "enum": category.Kinds},
+		"period": map[string]any{"type": "string", "pattern": periodPattern},
+		"places": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"topics": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": category.Topics}},
 	},
-	"required":             []string{"title", "mood", "family", "persons"},
+	// OpenAI's strict mode wants every property required; "none" is an
+	// empty string or array.
+	"required":             []string{"title", "mood", "family", "persons", "kind", "period", "places", "topics"},
 	"additionalProperties": false,
 }
 
-const prompt = `You classify spoken diary entries. The speaker is "I". The entry may be in any language.
+var prompt = `You classify spoken diary entries. The speaker is "I". The entry may be in any language.
 
 title – a short heading for the entry, at most six words, in the language of the entry.
 
@@ -192,8 +213,41 @@ persons – every mentioned family member and family pet, once each. Friends, co
 - mention: the mention exactly as in the text, with the kinship word, e.g. "Tante Inge", "Opa", "meine Frau", "my wife", "Grandpa Joe", "our dog Max"
 - name: the first name if the text gives it, otherwise null
 
+kind – what the entry is about:
+- diary: the speaker's present: what happened today or recently, plans, notes for later
+- memory: the entry recounts the past, usually long before the recording: childhood stories, a grandparent telling about the war, family history, "back when the children were small". A memory told or remembered today is still a memory.
+
+period – only for memory: when the recounted events took place, as a GEDCOM date: "1944", "ABT 1940" (about), "BET 1960 AND 1969" (between, also for a decade), "FROM 1950 TO 1990" (a stretch of time), "BEF 1950", "AFT 1950", "MAY 1985", "12 MAY 1985". Write years spoken as words as digits. Use "" for diary entries and when the text names no year or decade.
+
+places – named places in the entry, as written there: cities, villages, regions, countries, rivers, seas, mountains, named sights, e.g. "Breslau", "Ostsee", "Erzgebirge". At most five. Not generic places such as school, office, home or "at grandma's", and not companies or people.
+
+topics – one to three that fit the entry best:
+` + topicList + `
 Entry:
 `
+
+var topicHelp = map[string]string{
+	"children":    "the speaker's children or grandchildren, raising them",
+	"family":      "relatives, family life, family events",
+	"work":        "job, colleagues, career, earning a living",
+	"health":      "illness, doctors, hospital, death, fitness",
+	"school":      "school, kindergarten, university, apprenticeship, exams",
+	"travel":      "trips, holidays, excursions, moving far away",
+	"celebration": "birthdays, weddings, holidays such as Christmas, parties",
+	"home":        "house, flat, garden, repairs, neighbours",
+	"friends":     "friends and acquaintances",
+	"hobby":       "sports, clubs, games, pastimes",
+	"history":     "family history, ancestors, historical events such as the war",
+	"everyday":    "errands, chores, admin, an ordinary day",
+}
+
+var topicList = func() string {
+	var b strings.Builder
+	for _, t := range category.Topics {
+		fmt.Fprintf(&b, "- %s: %s\n", t, topicHelp[t])
+	}
+	return b.String()
+}()
 
 // Classify proposes title, mood, family and mentioned persons for text.
 func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
@@ -264,6 +318,10 @@ func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
 		Mood    string    `json:"mood"`
 		Family  bool      `json:"family"`
 		Persons []Mention `json:"persons"`
+		Kind    string    `json:"kind"`
+		Period  string    `json:"period"`
+		Places  []string  `json:"places"`
+		Topics  []string  `json:"topics"`
 	}
 	if err := json.Unmarshal([]byte(content), &out); err != nil {
 		return Result{}, fmt.Errorf("classification: model answer is not the expected JSON: %v", err)
@@ -271,5 +329,25 @@ func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
 	if !slices.Contains(moods, out.Mood) {
 		return Result{}, fmt.Errorf("classification: unknown mood %q", out.Mood)
 	}
-	return Result{Title: strings.TrimSpace(out.Title), Mood: out.Mood, Family: out.Family, Persons: out.Persons}, nil
+	r := Result{Title: strings.TrimSpace(out.Title), Mood: out.Mood, Family: out.Family, Persons: out.Persons,
+		Kind: out.Kind, Places: []string{}}
+	if !category.ValidKind(r.Kind) {
+		r.Kind = category.KindDiary
+	}
+	if r.Kind == category.KindMemory {
+		r.Period, _ = category.NormalizePeriod(out.Period)
+	}
+	for _, p := range category.CleanPlaces(out.Places) {
+		if len([]rune(p)) <= category.MaxPlaceLength {
+			r.Places = append(r.Places, p)
+		}
+	}
+	if len(r.Places) > category.MaxPlaces {
+		r.Places = r.Places[:category.MaxPlaces]
+	}
+	r.Topics, _ = category.CleanTopics(out.Topics)
+	if len(r.Topics) > category.MaxTopics {
+		r.Topics = r.Topics[:category.MaxTopics]
+	}
+	return r, nil
 }
