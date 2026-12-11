@@ -164,6 +164,13 @@ export const de: Messages = {
     no: 'Nein',
     deleteAccount: 'Konto löschen',
   },
+  backup: {
+    title: 'Sicherung',
+    exportHint: 'Alle deine Einträge als ZIP: Aufnahmen, Markdown-Dateien und entries.json.',
+    export: 'Mein Tagebuch herunterladen',
+    fullHint: 'Datenbank und Aufnahmen aller Konten, um den ganzen Server wiederherzustellen.',
+    full: 'Vollständige Sicherung',
+  },
   settings: {
     heading: 'Dienste',
     hint: 'Wo Aufnahmen abgeschrieben und eingeordnet werden. Leere Felder nehmen den Wert aus der Server-Umgebung, der grau angezeigt wird. Änderungen gelten ab dem nächsten Eintrag.',
