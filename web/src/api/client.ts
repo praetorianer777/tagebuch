@@ -66,6 +66,22 @@ export interface PullLine {
   error?: string
 }
 
+export interface Reminder {
+  time: string
+  timeZone: string
+}
+
+export interface ReminderState {
+  publicKey: string
+  reminder: Reminder | null
+}
+
+export interface ReminderInput extends Reminder {
+  subscription: PushSubscriptionJSON
+  title: string
+  body: string
+}
+
 export interface AuthState {
   loggedIn: boolean
   user?: User
@@ -181,6 +197,16 @@ export const api = {
   logout: () => request<AuthState>('POST', '/api/auth/logout'),
   changePassword: (current: string, next: string) =>
     request<{ changed: boolean }>('PUT', '/api/me/password', { current, new: next }),
+  reminder: (endpoint: string | undefined, signal?: AbortSignal) =>
+    request<ReminderState>(
+      'GET',
+      `/api/me/reminder${endpoint ? `?${new URLSearchParams({ endpoint })}` : ''}`,
+      undefined,
+      signal,
+    ),
+  saveReminder: (input: ReminderInput) => request<ReminderState>('PUT', '/api/me/reminder', input),
+  deleteReminder: (endpoint: string) =>
+    request<ReminderState>('DELETE', `/api/me/reminder?${new URLSearchParams({ endpoint })}`),
   users: (signal?: AbortSignal) => request<User[]>('GET', '/api/users', undefined, signal),
   createUser: (input: UserInput) => request<User>('POST', '/api/users', input),
   updateUser: (id: number, input: UserInput) => request<User>('PUT', `/api/users/${id}`, input),

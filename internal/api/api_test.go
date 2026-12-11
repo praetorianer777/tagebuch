@@ -92,7 +92,8 @@ func newEnv(t *testing.T) *env {
 	}}
 	s := &Server{
 		Store: st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
-		Frontend: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
+		VAPIDPublicKey: "BTestKey",
+		Frontend:       fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
