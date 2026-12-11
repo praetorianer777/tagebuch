@@ -1,0 +1,104 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/praetorianer777/tagebuch/internal/ai"
+	"github.com/praetorianer777/tagebuch/internal/db"
+	"github.com/praetorianer777/tagebuch/internal/store"
+)
+
+type sttFunc func() (string, error)
+
+func (f sttFunc) Transcribe(context.Context, string) (string, error) { return f() }
+
+type llmFunc func() (ai.Result, error)
+
+func (f llmFunc) Classify(context.Context, string) (ai.Result, error) { return f() }
+
+func setup(t *testing.T, stt sttFunc, llm llmFunc) (*Worker, *store.Store, int64) {
+	t.Helper()
+	conn, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	st := store.New(conn)
+	u, err := st.CreateUser(context.Background(), store.UserInput{Username: "anna", Password: "geheim123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _, err := st.CreateEntry(context.Background(), store.NewEntry{UserID: u.ID, RecordedAt: time.Now(),
+		AudioPath: "a.webm", AudioMime: "audio/webm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return New(st, func(rel string) string { return rel }, stt, llm, log), st, e.ID
+}
+
+func TestUnavailableKeepsEntryQueued(t *testing.T) {
+	w, st, id := setup(t,
+		func() (string, error) { return "", fmt.Errorf("transcription: %w: down", ai.ErrUnavailable) },
+		func() (ai.Result, error) { return ai.Result{}, nil })
+	if _, err := w.Step(context.Background()); !errors.Is(err, ai.ErrUnavailable) {
+		t.Fatalf("got %v", err)
+	}
+	e, _ := st.Entry(context.Background(), id)
+	if e.Status != store.StatusQueued {
+		t.Fatalf("status %s, want queued", e.Status)
+	}
+}
+
+func TestBadAnswerFailsAndRetryClassifiesAgain(t *testing.T) {
+	calls := 0
+	w, st, id := setup(t,
+		func() (string, error) { return "Mama hat angerufen.", nil },
+		func() (ai.Result, error) {
+			calls++
+			if calls == 1 {
+				return ai.Result{}, errors.New("model answer is not the expected JSON")
+			}
+			return ai.Result{Mood: "positive", Family: true, Persons: []ai.Mention{{Mention: "Mama"}, {Mention: "Mama"}}}, nil
+		})
+	ctx := context.Background()
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, _ := st.Entry(ctx, id)
+	if e.Status != store.StatusFailed || e.Transcript != "Mama hat angerufen." {
+		t.Fatalf("after failure: %+v", e)
+	}
+	if err := st.Requeue(ctx, id, e.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = st.Entry(ctx, id)
+	if e.Status != store.StatusReview || len(e.Persons) != 1 || e.Persons[0].Relation != "mutter" {
+		t.Fatalf("after retry: %+v", e)
+	}
+}
+
+func TestEmptyTranscriptFails(t *testing.T) {
+	w, st, id := setup(t,
+		func() (string, error) { return "", nil },
+		func() (ai.Result, error) { return ai.Result{}, nil })
+	if _, err := w.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := st.Entry(context.Background(), id)
+	if e.Status != store.StatusFailed || e.Error == "" {
+		t.Fatalf("got %+v", e)
+	}
+}

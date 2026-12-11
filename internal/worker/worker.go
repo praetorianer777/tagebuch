@@ -1,0 +1,144 @@
+// Package worker transcribes and classifies queued entries in the
+// background, one at a time, so that a CPU-only server stays usable.
+package worker
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/praetorianer777/tagebuch/internal/ai"
+	"github.com/praetorianer777/tagebuch/internal/kin"
+	"github.com/praetorianer777/tagebuch/internal/store"
+)
+
+// Transcriber turns a recording into text.
+type Transcriber interface {
+	Transcribe(ctx context.Context, path string) (string, error)
+}
+
+// Classifier proposes mood, family and persons for a text.
+type Classifier interface {
+	Classify(ctx context.Context, text string) (ai.Result, error)
+}
+
+// Worker processes the queue.
+type Worker struct {
+	Store       *store.Store
+	AudioPath   func(rel string) string
+	Transcriber Transcriber
+	Classifier  Classifier
+	Log         *slog.Logger
+	// Backoff is how long to wait after a service was unavailable.
+	Backoff time.Duration
+
+	wake chan struct{}
+}
+
+// New creates a worker.
+func New(st *store.Store, audioPath func(string) string, t Transcriber, c Classifier, log *slog.Logger) *Worker {
+	return &Worker{Store: st, AudioPath: audioPath, Transcriber: t, Classifier: c, Log: log,
+		Backoff: time.Minute, wake: make(chan struct{}, 1)}
+}
+
+// Wake tells the worker there is new work.
+func (w *Worker) Wake() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run processes entries until ctx ends.
+func (w *Worker) Run(ctx context.Context) {
+	for {
+		worked, err := w.Step(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		var wait time.Duration
+		switch {
+		case errors.Is(err, ai.ErrUnavailable):
+			w.Log.Warn("service unavailable, retrying later", "err", err, "in", w.Backoff)
+			wait = w.Backoff
+		case err != nil:
+			w.Log.Error("worker", "err", err)
+			wait = w.Backoff
+		case worked:
+			continue
+		default:
+			// The periodic check also covers entries whose Wake was missed.
+			wait = 5 * time.Minute
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.wake:
+		case <-time.After(wait):
+		}
+	}
+}
+
+// Step processes one stage of the oldest waiting entry. It reports whether
+// there was anything to do; an error means a service was unavailable or
+// the database failed, while problems with the entry itself mark it failed.
+func (w *Worker) Step(ctx context.Context) (bool, error) {
+	e, err := w.Store.NextWork(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	switch e.Status {
+	case store.StatusQueued:
+		start := time.Now()
+		text, err := w.Transcriber.Transcribe(ctx, w.AudioPath(e.AudioPath))
+		if err != nil {
+			return true, w.fail(ctx, e, err)
+		}
+		w.Log.Info("transcribed", "entry", e.ID, "secs", time.Since(start).Round(time.Second), "chars", len(text))
+		if text == "" {
+			return true, w.Store.Fail(ctx, e.ID, "In der Aufnahme wurde keine Sprache erkannt.")
+		}
+		return true, w.Store.SaveTranscript(ctx, e.ID, text)
+	case store.StatusTranscribed:
+		start := time.Now()
+		res, err := w.Classifier.Classify(ctx, e.Text)
+		if err != nil {
+			return true, w.fail(ctx, e, err)
+		}
+		w.Log.Info("classified", "entry", e.ID, "secs", time.Since(start).Round(time.Second), "mood", res.Mood)
+		return true, w.Store.SaveClassification(ctx, e.ID, classification(res))
+	}
+	return false, nil
+}
+
+func (w *Worker) fail(ctx context.Context, e store.Entry, err error) error {
+	if errors.Is(err, ai.ErrUnavailable) || ctx.Err() != nil {
+		return err
+	}
+	w.Log.Warn("entry failed", "entry", e.ID, "err", err)
+	return w.Store.Fail(ctx, e.ID, err.Error())
+}
+
+func classification(r ai.Result) store.Classification {
+	c := store.Classification{Title: r.Title, Mood: r.Mood, Family: r.Family, Persons: []store.Person{}}
+	seen := map[string]bool{}
+	for _, m := range r.Persons {
+		if m.Mention == "" || seen[m.Mention] {
+			continue
+		}
+		seen[m.Mention] = true
+		p := store.Person{Mention: m.Mention, Relation: kin.RelationOf(m.Mention)}
+		if m.Name != nil && strings.TrimSpace(*m.Name) != "" {
+			p.Name = strings.TrimSpace(*m.Name)
+		} else {
+			p.Name = kin.NameOf(m.Mention)
+		}
+		c.Persons = append(c.Persons, p)
+	}
+	return c
+}
