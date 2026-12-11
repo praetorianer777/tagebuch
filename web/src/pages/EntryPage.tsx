@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { type Entry, type EntryInput, type Person, api } from '../api/client'
 import { useI18n } from '../i18n'
-import { formatDate, moodOf, moods, relations } from '../lib/labels'
+import { formatDate, moodOf, moods, personLink, personName, relationLabel, relations } from '../lib/labels'
 import { useMe } from '../lib/me'
 
 export function EntryPage() {
@@ -60,6 +60,7 @@ function EntryForm({ entry }: { entry: Entry }) {
   const done = (e: Entry) => {
     qc.setQueryData(['entry', e.id], e)
     void qc.invalidateQueries({ queryKey: ['entries'] })
+    void qc.invalidateQueries({ queryKey: ['persons'] })
     void qc.invalidateQueries({ queryKey: ['status'] })
   }
 
@@ -232,6 +233,11 @@ function EntryForm({ entry }: { entry: Entry }) {
                   </option>
                 ))}
               </select>
+              {confirmed && !dirty && personName(p) && (
+                <Link to={personLink('mine', personName(p))} className="text-sm underline sm:col-span-3">
+                  {t.people.entriesWith(personName(p))}
+                </Link>
+              )}
             </div>
             <button
               type="button"
@@ -357,12 +363,15 @@ function SharedEntry({ entry }: { entry: Entry }) {
           <ul className="space-y-1">
             {entry.persons.map((p) => (
               <li key={`${p.mention}-${p.relation}`}>
-                {p.mention}
-                {p.name && p.name !== p.mention && ` (${p.name})`}
-                <span className="text-stone-500">
-                  {' '}
-                  · {p.relation === 'unknown' ? t.relationUnknown : (t.relations[p.relation] ?? p.relation)}
-                </span>
+                <Link
+                  to={personLink('family', personName(p))}
+                  title={t.people.entriesWith(personName(p))}
+                  className="underline decoration-stone-300 underline-offset-2 hover:decoration-current"
+                >
+                  {p.mention}
+                  {p.name && p.name !== p.mention && ` (${p.name})`}
+                </Link>
+                <span className="text-stone-500"> · {relationLabel(t, p.relation)}</span>
               </li>
             ))}
           </ul>
