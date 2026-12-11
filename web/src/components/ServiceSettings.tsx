@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
-import { api, type Setting } from '../api/client'
+import { api, type PullLine, type Setting } from '../api/client'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 
@@ -123,6 +123,9 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
               </label>
             )
           })}
+          {g.service === 'llm' && byName.llmApi?.value === 'ollama' && (
+            <OllamaModel url={byName.llmUrl?.value ?? ''} model={byName.llmModel?.value ?? ''} />
+          )}
           <ServiceTest service={g.service} />
         </fieldset>
       ))}
@@ -164,7 +167,80 @@ function ServiceTest({ service }: { service: 'stt' | 'llm' }) {
           {test.data.ok ? '✓' : '✗'} {test.data.detail} ({test.data.seconds.toFixed(1)} s)
         </p>
       )}
-      {test.isError && <p className="mt-1 text-rose-700 dark:text-rose-400">{test.error.message}</p>}
+      {test.isError && <p className="mt-1 text-rose-700 dark:text-rose-400">{errorText(t, test.error)}</p>}
+    </div>
+  )
+}
+
+/** Whether the saved model is on the Ollama server, with a button to download it there. */
+function OllamaModel({ url, model }: { url: string; model: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const queryKey = ['ollamaModel', url, model]
+  const status = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => api.modelStatus(signal),
+    refetchInterval: (q) => (q.state.data?.pulling ? 5000 : false),
+  })
+  const [line, setLine] = useState<PullLine | null>(null)
+  const pull = useMutation({
+    mutationFn: () => api.pullModel(setLine),
+    onSettled: () => {
+      setLine(null)
+      qc.invalidateQueries({ queryKey })
+    },
+  })
+  const st = status.data
+  const percent = line?.total ? Math.floor(((line.completed ?? 0) / line.total) * 100) : null
+
+  return (
+    <div className="text-sm">
+      {status.isPending && <p className="text-stone-500">{t.settings.modelChecking}</p>}
+      {status.isError && <p className="text-rose-700 dark:text-rose-400">{errorText(t, status.error)}</p>}
+      {st?.error && <p className="break-words text-rose-700 dark:text-rose-400">{t.settings.modelUnknown(st.error)}</p>}
+      {st && !st.error && st.present && (
+        <p className="text-emerald-700 dark:text-emerald-400">✓ {t.settings.modelPresent(st.model)}</p>
+      )}
+      {st && !st.error && !st.present && !pull.isPending && (
+        <p className="text-amber-700 dark:text-amber-400">
+          {st.pulling ? t.settings.modelPulling(st.model) : t.settings.modelMissing(st.model)}
+        </p>
+      )}
+      {st && !st.error && !st.present && !st.pulling && (
+        <button
+          type="button"
+          className="mt-1 underline"
+          disabled={pull.isPending}
+          onClick={() => {
+            pull.reset()
+            pull.mutate()
+          }}
+        >
+          {pull.isPending ? t.settings.downloading : t.settings.download}
+        </button>
+      )}
+      {pull.isPending && (
+        <div role="status" className="mt-1 space-y-1">
+          <p className="break-words">
+            {line?.status ?? t.settings.downloadStarting}
+            {percent !== null && ` – ${percent} %`}
+          </p>
+          {percent !== null && (
+            <progress className="w-full" max={100} value={percent} aria-label={t.settings.downloadProgress} />
+          )}
+          <p className="text-xs text-stone-500">{t.settings.downloadHint}</p>
+        </div>
+      )}
+      {pull.isSuccess && (
+        <p role="status" className="mt-1 text-emerald-700 dark:text-emerald-400">
+          {t.settings.downloaded}
+        </p>
+      )}
+      {pull.isError && (
+        <p role="alert" className="mt-1 break-words text-rose-700 dark:text-rose-400">
+          {t.settings.downloadFailed(errorText(t, pull.error))}
+        </p>
+      )}
     </div>
   )
 }
