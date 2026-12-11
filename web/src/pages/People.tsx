@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { type Scope, api } from '../api/client'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 import { formatDay, personLink, relationLabel } from '../lib/labels'
 
 export function People() {
@@ -40,7 +41,7 @@ export function People() {
         ))}
       </fieldset>
       <p className="text-sm text-stone-600 dark:text-stone-400">{t.people.hint}</p>
-      {list.isError && <p role="alert">{t.common.loadFailed(list.error.message)}</p>}
+      {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && list.data.length === 0 && (
         <p className="text-stone-600 dark:text-stone-400">{t.people.none}</p>
       )}

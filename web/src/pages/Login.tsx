@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../api/client'
 import { LanguageSelect, useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 
 export function Login() {
   const { t } = useI18n()
@@ -49,7 +50,7 @@ export function Login() {
         </label>
         {login.isError && (
           <p role="alert" className="text-rose-700 dark:text-rose-400">
-            {login.error.message === 'wrong username or password' ? t.login.wrong : login.error.message}
+            {errorText(t, login.error)}
           </p>
         )}
         <button

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 
 export function Review() {
   const { t } = useI18n()
@@ -18,7 +19,7 @@ export function Review() {
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-semibold">{t.review.heading}</h1>
-      {list.isError && <p role="alert">{t.common.loadFailed(list.error.message)}</p>}
+      {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && entries.length === 0 && (
         <p className="text-stone-600 dark:text-stone-400">{t.review.allDone}</p>
       )}
