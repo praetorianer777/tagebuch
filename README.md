@@ -27,7 +27,7 @@ Only one entry is processed at a time, so a server without a graphics card stays
 
 Everything lives in the data directory:
 
-- `tagebuch.db` – SQLite, the app's index
+- `tagebuch.db` – SQLite, the app's index, including the reminder subscriptions and the push key pair
 - `journal/<account>/<year>/<date>_<time>_<random>.webm` – the recording
 - `journal/<account>/<year>/<date>_<time>_<random>.md` – confirmed entries as Markdown with YAML front matter
   (author, mood, family, shared, people with relation), readable without this app
@@ -53,6 +53,13 @@ On the first start speaches and Ollama download their models (several GB togethe
 
 Phones only allow the microphone on HTTPS pages: put a reverse proxy with a certificate in front, which sets
 `X-Forwarded-Proto: https`. Then open the page in the phone's browser and “Add to Home Screen”.
+
+**Daily reminder:** in the account settings everyone can turn on a notification per device at a time of their
+choice; it is skipped on days something was already recorded. It is a Web Push notification, so it needs HTTPS as
+well, and the server must be able to reach the browsers' push services (Google, Mozilla, Apple) on the internet.
+iPhones and iPads (iOS 16.4 or newer) only allow it for the app added to the home screen and opened from there,
+not in Safari itself. The server creates its push key pair (VAPID) on the first start and keeps it in
+`tagebuch.db`; if the database is replaced by one without it, every device has to turn the reminder on again.
 
 **Your own services instead of the bundled ones:** set the address in `.env` and remove the service from
 `COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Services) and

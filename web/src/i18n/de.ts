@@ -90,6 +90,22 @@ export const de: Messages = {
     insecure: 'Dieser Browser kann nicht aufnehmen. Die App muss über HTTPS geöffnet werden.',
     denied: 'Kein Zugriff aufs Mikrofon. Bitte in den Browser-Einstellungen erlauben.',
   },
+  reminder: {
+    heading: 'Tägliche Erinnerung',
+    hint: 'Eine Mitteilung auf diesem Gerät zur gewählten Uhrzeit, außer du hast an dem Tag schon etwas aufgenommen.',
+    time: 'Uhrzeit',
+    turnOn: 'Einschalten',
+    turnOff: 'Ausschalten',
+    save: 'Uhrzeit ändern',
+    on: (time) => `An: jeden Tag um ${time} Uhr auf diesem Gerät.`,
+    ios: 'iPhone und iPad zeigen Mitteilungen nur für Apps auf dem Home-Bildschirm (ab iOS 16.4): in Safari Teilen → „Zum Home-Bildschirm“ tippen und die App von dort öffnen.',
+    unsupported: 'Dieser Browser kann hier keine Mitteilungen der App empfangen.',
+    denied:
+      'Mitteilungen für diese App sind blockiert. Bitte zuerst in den Browser- oder Systemeinstellungen erlauben.',
+    failed: (why) => `Das hat nicht geklappt: ${why}`,
+    notificationTitle: 'Tagebuch',
+    notificationBody: 'Was ist heute passiert? Tippen zum Aufnehmen.',
+  },
   review: {
     heading: 'Prüfen',
     allDone: 'Alles bestätigt. Nichts zu tun.',
