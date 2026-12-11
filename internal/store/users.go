@@ -84,13 +84,14 @@ func (in *UserInput) normalize(creating bool) error {
 	in.Username = strings.ToLower(strings.TrimSpace(in.Username))
 	in.DisplayName = strings.Join(strings.Fields(in.DisplayName), " ")
 	if creating && !usernamePattern.MatchString(in.Username) {
-		return invalid("username: 1–32 lowercase letters, digits, '.', '_' or '-'")
+		return invalid("invalid_username", nil, "username: 1–32 lowercase letters, digits, '.', '_' or '-'")
 	}
 	if in.DisplayName == "" {
 		in.DisplayName = in.Username
 	}
 	if (creating || in.Password != "") && len([]rune(in.Password)) < MinPasswordLength {
-		return invalid("password: at least %d characters", MinPasswordLength)
+		return invalid("password_too_short", map[string]any{"min": MinPasswordLength},
+			"password: at least %d characters", MinPasswordLength)
 	}
 	return nil
 }
@@ -127,7 +128,8 @@ func (s *Store) CreateUser(ctx context.Context, in UserInput) (User, error) {
 		VALUES (?, ?, ?, ?, ?)`, in.Username, in.DisplayName, hash, in.IsAdmin, s.stamp())
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			return User{}, fmt.Errorf("%w: username %q is taken", ErrConflict, in.Username)
+			return User{}, conflict("username_taken", map[string]any{"username": in.Username}, "username %q is taken",
+				in.Username)
 		}
 		return User{}, err
 	}
@@ -249,7 +251,7 @@ func (s *Store) ChangePassword(ctx context.Context, id int64, current, next, kee
 		return err
 	}
 	if !checkPassword(hash, current) {
-		return invalid("the current password is wrong")
+		return invalid("wrong_current_password", nil, "the current password is wrong")
 	}
 	u, err := s.User(ctx, id)
 	if err != nil {
@@ -266,7 +268,7 @@ func lastAdminCheck(ctx context.Context, tx *sql.Tx, id int64) error {
 		return err
 	}
 	if others == 0 {
-		return fmt.Errorf("%w: there must be at least one admin", ErrConflict)
+		return conflict("last_admin", nil, "there must be at least one admin")
 	}
 	return nil
 }

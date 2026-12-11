@@ -63,14 +63,19 @@ var audioTypes = map[string]struct{ mime, ext string }{
 	"audio/wav":       {"audio/wav", ".wav"},
 }
 
-var errUnsupported = errors.New("unsupported audio format: use WebM, Ogg, MP4/M4A, MP3 or WAV")
+var (
+	errUnsupported = store.NewError(store.ErrInvalid, "unsupported_audio",
+		"unsupported audio format: use WebM, Ogg, MP4/M4A, MP3 or WAV", nil)
+	errRecordedAt = store.NewError(store.ErrInvalid, "invalid_recorded_at", "recordedAt: want RFC 3339", nil)
+	errTwoFiles   = store.NewError(store.ErrInvalid, "one_recording", "only one recording per entry", nil)
+)
 
 func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
 	r.Body = http.MaxBytesReader(w, r.Body, s.MaxUpload+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "expected multipart/form-data")
+		writeError(w, http.StatusBadRequest, "expected_multipart", "expected multipart/form-data")
 		return
 	}
 	in := store.NewEntry{UserID: user.ID, RecordedAt: time.Now()}
@@ -94,7 +99,7 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 			v, _ := io.ReadAll(io.LimitReader(part, 100))
 			t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(v)))
 			if err != nil {
-				s.uploadFailed(w, errors.New("recordedAt: want RFC 3339"), in.AudioPath)
+				s.uploadFailed(w, errRecordedAt, in.AudioPath)
 				return
 			}
 			in.RecordedAt = t
@@ -103,7 +108,7 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 			in.DurationSeconds, _ = strconv.ParseFloat(strings.TrimSpace(string(v)), 64)
 		case "audio":
 			if haveFile {
-				s.uploadFailed(w, errors.New("only one recording per entry"), in.AudioPath)
+				s.uploadFailed(w, errTwoFiles, in.AudioPath)
 				return
 			}
 			rel, mime, err := s.saveAudio(part, user.Username, in.RecordedAt)
@@ -116,7 +121,7 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 		part.Close()
 	}
 	if !haveFile {
-		writeError(w, http.StatusBadRequest, "audio missing")
+		writeError(w, http.StatusBadRequest, "audio_missing", "audio missing")
 		return
 	}
 	e, created, err := s.Store.CreateEntry(r.Context(), in)
@@ -138,13 +143,17 @@ func (s *Server) uploadFailed(w http.ResponseWriter, err error, savedAudio strin
 		_ = os.Remove(s.Archive.Path(savedAudio))
 	}
 	var tooLarge *http.MaxBytesError
+	var coded *store.Error
 	switch {
 	case errors.As(err, &tooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "recording too large")
+		writeError(w, http.StatusRequestEntityTooLarge, "recording_too_large", "recording too large")
 	case errors.Is(err, errUnsupported):
-		writeError(w, http.StatusUnsupportedMediaType, err.Error())
+		writeCoded(w, http.StatusUnsupportedMediaType, errUnsupported)
+	case errors.As(err, &coded):
+		writeCoded(w, http.StatusBadRequest, coded)
 	default:
-		writeError(w, http.StatusBadRequest, "upload failed: "+err.Error())
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "upload failed: " + err.Error(), Code: "upload_failed",
+			Params: map[string]any{"detail": err.Error()}})
 	}
 }
 

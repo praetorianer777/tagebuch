@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
-import { type Setting, api } from '../api/client'
+import { api, type Setting } from '../api/client'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 
 const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900'
 
@@ -18,7 +19,7 @@ export function ServiceSettings() {
     <div className="space-y-3">
       <h2 className="text-lg font-semibold">{t.settings.heading}</h2>
       <p className="text-sm text-stone-600 dark:text-stone-400">{t.settings.hint}</p>
-      {settings.isError && <p role="alert">{t.common.loadFailed(settings.error.message)}</p>}
+      {settings.isError && <p role="alert">{t.common.loadFailed(errorText(t, settings.error))}</p>}
       {settings.data && <SettingsForm key={JSON.stringify(settings.data)} settings={settings.data} />}
     </div>
   )
@@ -127,7 +128,7 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
       ))}
       {save.isError && (
         <p role="alert" className="text-rose-700 dark:text-rose-400">
-          {save.error.message}
+          {errorText(t, save.error)}
         </p>
       )}
       {save.isSuccess && (

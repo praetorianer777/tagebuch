@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { type Entry, type EntryInput, type Person, api } from '../api/client'
+import { ApiError, api, type Entry, type EntryInput, type Person } from '../api/client'
 import { useI18n } from '../i18n'
+import { errorText } from '../lib/errors'
 import { formatDate, moodOf, moods, relations } from '../lib/labels'
 import { useMe } from '../lib/me'
 
@@ -18,7 +19,9 @@ export function EntryPage() {
   if (entry.isError) {
     return (
       <p role="alert">
-        {entry.error.message === 'not found' ? t.entry.notFound : entry.error.message}{' '}
+        {entry.error instanceof ApiError && entry.error.code === 'not_found'
+          ? t.entry.notFound
+          : errorText(t, entry.error)}{' '}
         <Link to="/review" className="underline">
           {t.common.back}
         </Link>
@@ -264,7 +267,7 @@ function EntryForm({ entry }: { entry: Entry }) {
 
       {error && (
         <p role="alert" className="text-rose-700 dark:text-rose-400">
-          {error.message}
+          {errorText(t, error)}
         </p>
       )}
 

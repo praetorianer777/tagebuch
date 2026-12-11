@@ -71,7 +71,9 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/settings/test/{service}", s.testSettings)
 			})
 		})
-		r.NotFound(func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })
+		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+			writeError(w, http.StatusNotFound, "not_found", "not found")
+		})
 	})
 	r.Handle("/*", s.spa())
 	return r
@@ -113,7 +115,7 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, ok := s.sessionUser(r)
 		if !ok {
-			writeError(w, http.StatusUnauthorized, "login required")
+			writeError(w, http.StatusUnauthorized, "login_required", "login required")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
@@ -123,7 +125,7 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 func requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !userFrom(r).IsAdmin {
-			writeError(w, http.StatusForbidden, "admins only")
+			writeError(w, http.StatusForbidden, "admins_only", "admins only")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -136,30 +138,56 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
+// errorBody is the JSON body of every failed request. Error stays English
+// for older clients; Code and Params let the web app translate it.
+type errorBody struct {
+	Error  string         `json:"error"`
+	Code   string         `json:"code"`
+	Params map[string]any `json:"params,omitempty"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, errorBody{Error: msg, Code: code})
+}
+
+func writeCoded(w http.ResponseWriter, status int, e *store.Error) {
+	writeJSON(w, status, errorBody{Error: e.Message, Code: e.Code, Params: e.Params})
 }
 
 func (s *Server) respond(w http.ResponseWriter, status int, v any, err error) {
-	switch {
-	case err == nil:
+	if err == nil {
 		writeJSON(w, status, v)
+		return
+	}
+	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not found")
+		status = http.StatusNotFound
 	case errors.Is(err, store.ErrInvalid):
-		writeError(w, http.StatusBadRequest, err.Error())
+		status = http.StatusBadRequest
 	case errors.Is(err, store.ErrConflict):
-		writeError(w, http.StatusConflict, err.Error())
+		status = http.StatusConflict
 	default:
 		s.Log.Error("request failed", "err", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		writeError(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	var coded *store.Error
+	switch {
+	case errors.As(err, &coded):
+		writeCoded(w, status, coded)
+	case status == http.StatusNotFound:
+		writeError(w, status, "not_found", "not found")
+	case status == http.StatusBadRequest:
+		writeError(w, status, "invalid", err.Error())
+	default:
+		writeError(w, status, "conflict", err.Error())
 	}
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "not_found", "not found")
 		return 0, false
 	}
 	return id, true
