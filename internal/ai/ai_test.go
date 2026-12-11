@@ -1,0 +1,74 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestTranscribe(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/audio/transcriptions" || r.FormValue("language") != "de" || r.FormValue("model") != "m" {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if _, _, err := r.FormFile("file"); err != nil {
+			http.Error(w, "no file", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": " Hallo Welt. "})
+	}))
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "a.webm")
+	_ = os.WriteFile(path, []byte("audio"), 0o600)
+	text, err := Transcriber{URL: srv.URL, Model: "m", Language: "de"}.Transcribe(context.Background(), path)
+	if err != nil || text != "Hallo Welt." {
+		t.Fatalf("got %q, %v", text, err)
+	}
+}
+
+func TestUnavailable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "loading", http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	_, err := Classifier{URL: srv.URL, Model: "m"}.Classify(context.Background(), "x")
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("503: got %v", err)
+	}
+	srv.Close()
+	_, err = Classifier{URL: srv.URL, Model: "m"}.Classify(context.Background(), "x")
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("connection refused: got %v", err)
+	}
+}
+
+func TestClassify(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model  string         `json:"model"`
+			Format map[string]any `json:"format"`
+			Think  bool           `json:"think"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if r.URL.Path != "/api/chat" || req.Model != "m" || req.Format == nil || req.Think {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		content := `{"title":"Einschulung","mood":"positiv","family":true,"persons":[{"mention":"Lena","name":"Lena"}]}`
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": content}})
+	}))
+	defer srv.Close()
+	res, err := Classifier{URL: srv.URL, Model: "m"}.Classify(context.Background(), "Lena wurde eingeschult.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mood != "positive" || !res.Family || res.Title != "Einschulung" || len(res.Persons) != 1 {
+		t.Fatalf("got %+v", res)
+	}
+}

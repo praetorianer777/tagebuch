@@ -1,0 +1,8 @@
+/tagebuch
+/data/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+eval/results*.json
+.env
+__pycache__/

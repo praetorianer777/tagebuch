@@ -1,0 +1,115 @@
+export type Mood = 'positive' | 'negative' | 'informative'
+export type Status = 'queued' | 'transcribed' | 'review' | 'confirmed' | 'failed'
+
+export interface Person {
+  mention: string
+  name: string
+  relation: string
+}
+
+export interface User {
+  id: number
+  username: string
+  displayName: string
+  isAdmin: boolean
+  createdAt: string
+  entries: number
+}
+
+export interface UserInput {
+  username?: string
+  displayName: string
+  password: string
+  isAdmin: boolean
+}
+
+export interface AuthState {
+  loggedIn: boolean
+  user?: User
+}
+
+export interface Entry {
+  id: number
+  userId: number
+  author: string
+  shared: boolean
+  recordedAt: string
+  createdAt: string
+  updatedAt: string
+  status: Status
+  error: string
+  audioMime: string
+  durationSeconds: number
+  transcript: string
+  title: string
+  text: string
+  mood: Mood | ''
+  family: boolean
+  suggestedMood: Mood | ''
+  suggestedFamily: boolean | null
+  confirmedAt: string | null
+  persons: Person[]
+}
+
+export interface EntryInput {
+  title: string
+  text: string
+  mood: Mood | ''
+  family: boolean
+  shared: boolean
+  persons: Person[]
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** Fired when the server says the session is gone, so the app shows the login. */
+export const UNAUTHORIZED_EVENT = 'tagebuch:unauthorized'
+
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const init: RequestInit = { method, signal, credentials: 'same-origin' }
+  if (body instanceof FormData) {
+    init.body = body
+  } else if (body !== undefined) {
+    init.body = JSON.stringify(body)
+    init.headers = { 'Content-Type': 'application/json' }
+  }
+  const res = await fetch(path, init)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+    }
+    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText)
+  }
+  return data as T
+}
+
+export const api = {
+  authState: () => request<AuthState>('GET', '/api/auth/state'),
+  login: (username: string, password: string) => request<AuthState>('POST', '/api/auth/login', { username, password }),
+  logout: () => request<AuthState>('POST', '/api/auth/logout'),
+  changePassword: (current: string, next: string) =>
+    request<{ changed: boolean }>('PUT', '/api/me/password', { current, new: next }),
+  users: (signal?: AbortSignal) => request<User[]>('GET', '/api/users', undefined, signal),
+  createUser: (input: UserInput) => request<User>('POST', '/api/users', input),
+  updateUser: (id: number, input: UserInput) => request<User>('PUT', `/api/users/${id}`, input),
+  deleteUser: (id: number) => request<{ deletedEntries: number }>('DELETE', `/api/users/${id}`),
+  status: (signal?: AbortSignal) =>
+    request<{ counts: Record<Status, number> }>('GET', '/api/status', undefined, signal),
+  entries: (params: Record<string, string>, signal?: AbortSignal) =>
+    request<Entry[]>('GET', `/api/entries?${new URLSearchParams(params)}`, undefined, signal),
+  entry: (id: number, signal?: AbortSignal) => request<Entry>('GET', `/api/entries/${id}`, undefined, signal),
+  upload: (form: FormData) => request<Entry>('POST', '/api/entries', form),
+  update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),
+  confirm: (id: number) => request<Entry>('POST', `/api/entries/${id}/confirm`),
+  process: (id: number) => request<Entry>('POST', `/api/entries/${id}/process`),
+  remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
+  audioUrl: (id: number) => `/api/entries/${id}/audio`,
+}

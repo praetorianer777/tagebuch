@@ -1,0 +1,355 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/praetorianer777/tagebuch/internal/ai"
+	"github.com/praetorianer777/tagebuch/internal/archive"
+	"github.com/praetorianer777/tagebuch/internal/db"
+	"github.com/praetorianer777/tagebuch/internal/store"
+	"github.com/praetorianer777/tagebuch/internal/worker"
+)
+
+type fakeSTT struct{ text string }
+
+func (f fakeSTT) Transcribe(_ context.Context, path string) (string, error) {
+	if _, err := os.Stat(path); err != nil {
+		return "", err
+	}
+	return f.text, nil
+}
+
+type fakeLLM struct{}
+
+func (fakeLLM) Classify(context.Context, string) (ai.Result, error) {
+	name := "Gertrud"
+	return ai.Result{Title: "Fotoalbum bei Oma", Mood: "positive", Family: true, Persons: []ai.Mention{
+		{Mention: "Uroma Gertrud", Name: &name}, {Mention: "Lena"},
+	}}, nil
+}
+
+type env struct {
+	t      *testing.T
+	srv    *httptest.Server
+	worker *worker.Worker
+	root   string
+}
+
+// client is one browser with its own login.
+type client struct {
+	e    *env
+	http *http.Client
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	dir := t.TempDir()
+	conn, err := db.Open(context.Background(), filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	st := store.New(conn)
+	if _, err := st.CreateFirstAdmin(context.Background(), "admin", "geheim123"); err != nil {
+		t.Fatal(err)
+	}
+	arch := archive.Archive{Root: filepath.Join(dir, "journal")}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	w := worker.New(st, arch.Path, fakeSTT{text: "Heute hat mir Uroma Gertrud das Fotoalbum gezeigt."}, fakeLLM{}, log)
+	s := &Server{
+		Store: st, Archive: arch, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		Frontend: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
+	}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	return &env{t: t, srv: srv, worker: w, root: arch.Root}
+}
+
+func (e *env) client() *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{e: e, http: &http.Client{Jar: jar}}
+}
+
+func (e *env) login(username, password string) *client {
+	e.t.Helper()
+	c := e.client()
+	c.call("POST", "/api/auth/login", map[string]string{"username": username, "password": password}, http.StatusOK, nil)
+	return c
+}
+
+func (c *client) call(method, path string, body any, want int, out any) {
+	c.e.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.e.srv.URL+path, rd)
+	req.Header.Set("Content-Type", "application/json")
+	c.do(req, want, out)
+}
+
+func (c *client) do(req *http.Request, want int, out any) {
+	c.e.t.Helper()
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != want {
+		c.e.t.Fatalf("%s %s: status %d, want %d: %s", req.Method, req.URL.Path, res.StatusCode, want, b)
+	}
+	if out != nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			c.e.t.Fatalf("decode %s: %v", b, err)
+		}
+	}
+}
+
+// A minimal WebM (EBML) header is enough for content sniffing.
+var webm = append([]byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0x82, 0x84, 'w', 'e', 'b', 'm'},
+	bytes.Repeat([]byte{0}, 600)...)
+
+func (c *client) upload(clientID string, audio []byte, want int, out any) {
+	c.e.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("clientId", clientID)
+	_ = mw.WriteField("recordedAt", "2026-12-11T13:42:05+01:00")
+	_ = mw.WriteField("duration", "12.5")
+	fw, _ := mw.CreateFormFile("audio", "aufnahme.webm")
+	_, _ = fw.Write(audio)
+	_ = mw.Close()
+	req, _ := http.NewRequest(http.MethodPost, c.e.srv.URL+"/api/entries", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	c.do(req, want, out)
+}
+
+func (e *env) work() {
+	e.t.Helper()
+	for {
+		worked, err := e.worker.Step(context.Background())
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if !worked {
+			return
+		}
+	}
+}
+
+func TestLoginRequired(t *testing.T) {
+	e := newEnv(t)
+	c := e.client()
+	c.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+	c.call("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "falsch"},
+		http.StatusUnauthorized, nil)
+	c.call("POST", "/api/auth/login", map[string]string{"username": "Admin", "password": "geheim123"}, http.StatusOK, nil)
+	var state struct {
+		LoggedIn bool       `json:"loggedIn"`
+		User     store.User `json:"user"`
+	}
+	c.call("GET", "/api/auth/state", nil, http.StatusOK, &state)
+	if !state.LoggedIn || state.User.Username != "admin" || !state.User.IsAdmin {
+		t.Fatalf("state: %+v", state)
+	}
+	c.call("POST", "/api/auth/logout", nil, http.StatusOK, nil)
+	c.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+}
+
+func TestRecordReviewConfirm(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+
+	var created store.Entry
+	c.upload("c-1", webm, http.StatusCreated, &created)
+	if created.Status != store.StatusQueued || created.AudioMime != "audio/webm" || created.DurationSeconds != 12.5 {
+		t.Fatalf("created: %+v", created)
+	}
+	var again store.Entry
+	c.upload("c-1", webm, http.StatusOK, &again)
+	if again.ID != created.ID {
+		t.Fatalf("repeated upload created entry %d, want %d", again.ID, created.ID)
+	}
+	c.upload("c-2", []byte("not audio at all"), http.StatusUnsupportedMediaType, nil)
+
+	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), store.EntryInput{Text: "x"}, http.StatusConflict, nil)
+
+	e.work()
+	var got store.Entry
+	c.call("GET", fmt.Sprintf("/api/entries/%d", created.ID), nil, http.StatusOK, &got)
+	if got.Status != store.StatusReview || got.Mood != "positive" || !got.Family || got.SuggestedMood != "positive" {
+		t.Fatalf("after work: %+v", got)
+	}
+	if len(got.Persons) != 2 || got.Persons[0].Relation != "urgrossmutter" || got.Persons[0].Name != "Gertrud" ||
+		got.Persons[1].Relation != "unbekannt" {
+		t.Fatalf("persons: %+v", got.Persons)
+	}
+
+	in := store.EntryInput{Title: got.Title, Text: got.Text, Mood: "informative", Family: true, Persons: []store.Person{
+		got.Persons[0], {Mention: "Lena", Name: "Lena", Relation: "tochter"},
+	}}
+	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), in, http.StatusOK, nil)
+	bad := in
+	bad.Persons = []store.Person{{Mention: "Lena", Relation: "tochterx"}}
+	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, nil)
+
+	var confirmed store.Entry
+	c.call("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusOK, &confirmed)
+	if confirmed.Status != store.StatusConfirmed || confirmed.Mood != "informative" || confirmed.SuggestedMood != "positive" {
+		t.Fatalf("confirmed: %+v", confirmed)
+	}
+	md, err := filepath.Glob(filepath.Join(e.root, "admin", "*", "*.md"))
+	if err != nil || len(md) != 1 {
+		t.Fatalf("markdown files: %v %v", md, err)
+	}
+	b, _ := os.ReadFile(md[0])
+	for _, want := range []string{"stimmung: informativ", "beziehung: tochter", "Uroma Gertrud", "# Fotoalbum bei Oma",
+		`autor: "admin"`, "geteilt: false"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("markdown lacks %q:\n%s", want, b)
+		}
+	}
+
+	req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/entries/%d/audio", e.srv.URL, created.ID), nil)
+	req.Header.Set("Range", "bytes=0-3")
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusPartialContent || res.Header.Get("Content-Type") != "audio/webm" {
+		t.Fatalf("audio: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+
+	var list []store.Entry
+	c.call("GET", "/api/entries?q=gertrud&status=confirmed", nil, http.StatusOK, &list)
+	if len(list) != 1 {
+		t.Fatalf("search: %+v", list)
+	}
+
+	c.call("DELETE", fmt.Sprintf("/api/entries/%d", created.ID), nil, http.StatusOK, nil)
+	left, _ := filepath.Glob(filepath.Join(e.root, "admin", "*", "*"))
+	if len(left) != 0 {
+		t.Fatalf("files left after delete: %v", left)
+	}
+}
+
+func TestPrivateAndShared(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	var oma store.User
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, &oma)
+	o := e.login("oma", "kuchen123")
+	o.call("GET", "/api/users", nil, http.StatusForbidden, nil)
+
+	var entry store.Entry
+	o.upload("o-1", webm, http.StatusCreated, &entry)
+	e.work()
+	path := fmt.Sprintf("/api/entries/%d", entry.ID)
+
+	// Private: the admin sees nothing of it and cannot change it.
+	admin.call("GET", path, nil, http.StatusNotFound, nil)
+	admin.call("GET", path+"/audio", nil, http.StatusNotFound, nil)
+	admin.call("POST", path+"/confirm", nil, http.StatusNotFound, nil)
+	admin.call("DELETE", path, nil, http.StatusNotFound, nil)
+	var list []store.Entry
+	admin.call("GET", "/api/entries", nil, http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("admin sees others' entries: %+v", list)
+	}
+	o.upload("o-1", webm, http.StatusOK, nil)
+	admin.upload("o-1", webm, http.StatusConflict, nil)
+
+	var got store.Entry
+	o.call("GET", path, nil, http.StatusOK, &got)
+	in := store.EntryInput{Title: got.Title, Text: got.Text, Mood: got.Mood, Family: true, Shared: true, Persons: got.Persons}
+	o.call("PUT", path, in, http.StatusOK, nil)
+
+	// Shared but not confirmed yet: still private.
+	admin.call("GET", "/api/entries?scope=family", nil, http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("unconfirmed shared entry visible: %+v", list)
+	}
+	o.call("POST", path+"/confirm", nil, http.StatusOK, nil)
+	admin.call("GET", "/api/entries?scope=family", nil, http.StatusOK, &list)
+	if len(list) != 1 || list[0].Author != "Oma Hilde" {
+		t.Fatalf("family list: %+v", list)
+	}
+	admin.call("GET", path, nil, http.StatusOK, nil)
+	admin.call("GET", path+"/audio", nil, http.StatusOK, nil)
+	admin.call("PUT", path, in, http.StatusNotFound, nil)
+	if _, err := os.Stat(filepath.Join(e.root, "oma")); err != nil {
+		t.Fatalf("oma's folder: %v", err)
+	}
+
+	// Deleting the account takes its entries and files along.
+	admin.call("DELETE", fmt.Sprintf("/api/users/%d", oma.ID), nil, http.StatusOK, nil)
+	admin.call("GET", "/api/entries?scope=family", nil, http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("entries of deleted account: %+v", list)
+	}
+	left, _ := filepath.Glob(filepath.Join(e.root, "oma", "*", "*"))
+	if len(left) != 0 {
+		t.Fatalf("files left: %v", left)
+	}
+	o.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+}
+
+func TestAccounts(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	var me struct {
+		User store.User `json:"user"`
+	}
+	admin.call("GET", "/api/auth/state", nil, http.StatusOK, &me)
+
+	admin.call("POST", "/api/users", store.UserInput{Username: "Bad Name", Password: "lang genug"}, http.StatusBadRequest, nil)
+	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "kurz"}, http.StatusBadRequest, nil)
+	var ben store.User
+	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "lang genug"}, http.StatusCreated, &ben)
+	admin.call("POST", "/api/users", store.UserInput{Username: "BEN", Password: "lang genug"}, http.StatusConflict, nil)
+
+	admin.call("PUT", fmt.Sprintf("/api/users/%d", me.User.ID), store.UserInput{DisplayName: "Steve"}, http.StatusConflict, nil)
+	admin.call("DELETE", fmt.Sprintf("/api/users/%d", me.User.ID), nil, http.StatusConflict, nil)
+
+	b := e.login("ben", "lang genug")
+	b.call("PUT", "/api/me/password", map[string]string{"current": "falsch", "new": "noch länger"}, http.StatusBadRequest, nil)
+	b.call("PUT", "/api/me/password", map[string]string{"current": "lang genug", "new": "noch länger"}, http.StatusOK, nil)
+	b.call("GET", "/api/entries", nil, http.StatusOK, nil)
+	e.login("ben", "noch länger")
+
+	other := e.login("ben", "noch länger")
+	admin.call("PUT", fmt.Sprintf("/api/users/%d", ben.ID),
+		store.UserInput{DisplayName: "Ben", Password: "zurückgesetzt"}, http.StatusOK, nil)
+	other.call("GET", "/api/entries", nil, http.StatusUnauthorized, nil)
+}
+
+func TestSPAFallback(t *testing.T) {
+	e := newEnv(t)
+	res, err := e.client().http.Get(e.srv.URL + "/eintrag/5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(b), "Tagebuch") {
+		t.Fatalf("spa: %d %s", res.StatusCode, b)
+	}
+}

@@ -1,0 +1,250 @@
+package api
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/praetorianer777/tagebuch/internal/store"
+)
+
+func (s *Server) status(w http.ResponseWriter, r *http.Request) {
+	counts, err := s.Store.Counts(r.Context(), userFrom(r).ID)
+	s.respond(w, http.StatusOK, map[string]any{"counts": counts}, err)
+}
+
+// listEntries lists the user's own entries, or with scope=family the
+// shared entries of everyone.
+func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q")}
+	if q.Get("scope") == "family" {
+		f.SharedOnly = true
+	} else {
+		f.UserID = userFrom(r).ID
+	}
+	if st := q.Get("status"); st != "" {
+		f.Statuses = strings.Split(st, ",")
+	}
+	if fam := q.Get("family"); fam != "" {
+		b := fam == "true"
+		f.Family = &b
+	}
+	f.Limit, _ = strconv.Atoi(q.Get("limit"))
+	list, err := s.Store.ListEntries(r.Context(), f)
+	s.respond(w, http.StatusOK, list, err)
+}
+
+func (s *Server) getEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	e, err := s.Store.EntryFor(r.Context(), id, userFrom(r).ID)
+	s.respond(w, http.StatusOK, e, err)
+}
+
+// Go's content sniffing reports WebM and MP4 as video; recordings are
+// served back with the audio type so the browser picks an audio player.
+var audioTypes = map[string]struct{ mime, ext string }{
+	"video/webm":      {"audio/webm", ".webm"},
+	"audio/webm":      {"audio/webm", ".webm"},
+	"application/ogg": {"audio/ogg", ".ogg"},
+	"audio/ogg":       {"audio/ogg", ".ogg"},
+	"video/mp4":       {"audio/mp4", ".m4a"},
+	"audio/mp4":       {"audio/mp4", ".m4a"},
+	"audio/mpeg":      {"audio/mpeg", ".mp3"},
+	"audio/wave":      {"audio/wav", ".wav"},
+	"audio/wav":       {"audio/wav", ".wav"},
+}
+
+var errUnsupported = errors.New("unsupported audio format: use WebM, Ogg, MP4/M4A, MP3 or WAV")
+
+func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
+	user := userFrom(r)
+	r.Body = http.MaxBytesReader(w, r.Body, s.MaxUpload+1<<20)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "expected multipart/form-data")
+		return
+	}
+	in := store.NewEntry{UserID: user.ID, RecordedAt: time.Now()}
+	haveFile := false
+	// Fields must come before the file, whose name depends on recordedAt;
+	// the web app sends them in that order.
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			s.uploadFailed(w, err, in.AudioPath)
+			return
+		}
+		switch part.FormName() {
+		case "clientId":
+			v, _ := io.ReadAll(io.LimitReader(part, 100))
+			in.ClientID = strings.TrimSpace(string(v))
+		case "recordedAt":
+			v, _ := io.ReadAll(io.LimitReader(part, 100))
+			t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(v)))
+			if err != nil {
+				s.uploadFailed(w, errors.New("recordedAt: want RFC 3339"), in.AudioPath)
+				return
+			}
+			in.RecordedAt = t
+		case "duration":
+			v, _ := io.ReadAll(io.LimitReader(part, 100))
+			in.DurationSeconds, _ = strconv.ParseFloat(strings.TrimSpace(string(v)), 64)
+		case "audio":
+			if haveFile {
+				s.uploadFailed(w, errors.New("only one recording per entry"), in.AudioPath)
+				return
+			}
+			rel, mime, err := s.saveAudio(part, user.Username, in.RecordedAt)
+			if err != nil {
+				s.uploadFailed(w, err, "")
+				return
+			}
+			in.AudioPath, in.AudioMime, haveFile = rel, mime, true
+		}
+		part.Close()
+	}
+	if !haveFile {
+		writeError(w, http.StatusBadRequest, "audio missing")
+		return
+	}
+	e, created, err := s.Store.CreateEntry(r.Context(), in)
+	if err != nil || !created {
+		_ = os.Remove(s.Archive.Path(in.AudioPath))
+	}
+	if err == nil && created {
+		s.Wake()
+	}
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+	}
+	s.respond(w, status, e, err)
+}
+
+func (s *Server) uploadFailed(w http.ResponseWriter, err error, savedAudio string) {
+	if savedAudio != "" {
+		_ = os.Remove(s.Archive.Path(savedAudio))
+	}
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "recording too large")
+	case errors.Is(err, errUnsupported):
+		writeError(w, http.StatusUnsupportedMediaType, err.Error())
+	default:
+		writeError(w, http.StatusBadRequest, "upload failed: "+err.Error())
+	}
+}
+
+func (s *Server) saveAudio(part io.Reader, username string, recorded time.Time) (rel, mime string, err error) {
+	head := make([]byte, 512)
+	n, err := io.ReadFull(part, head)
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return "", "", err
+	}
+	head = head[:n]
+	sniffed := http.DetectContentType(head)
+	if i := strings.IndexByte(sniffed, ';'); i >= 0 {
+		sniffed = sniffed[:i]
+	}
+	t, ok := audioTypes[sniffed]
+	if !ok {
+		return "", "", errUnsupported
+	}
+	rel, err = s.Archive.SaveAudio(io.MultiReader(bytes.NewReader(head), part), username, recorded, t.ext)
+	return rel, t.mime, err
+}
+
+func (s *Server) updateEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in store.EntryInput
+	if !decode(w, r, &in) {
+		return
+	}
+	e, err := s.Store.UpdateEntry(r.Context(), id, userFrom(r).ID, in)
+	if err == nil && e.Status == store.StatusConfirmed {
+		err = s.Archive.WriteMarkdown(e)
+	}
+	s.respond(w, http.StatusOK, e, err)
+}
+
+func (s *Server) confirm(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	e, err := s.Store.Confirm(r.Context(), id, userFrom(r).ID)
+	if err == nil {
+		err = s.Archive.WriteMarkdown(e)
+	}
+	s.respond(w, http.StatusOK, e, err)
+}
+
+func (s *Server) process(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := s.Store.Requeue(r.Context(), id, userFrom(r).ID)
+	var e store.Entry
+	if err == nil {
+		s.Wake()
+		e, err = s.Store.Entry(r.Context(), id)
+	}
+	s.respond(w, http.StatusOK, e, err)
+}
+
+func (s *Server) deleteEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	e, err := s.Store.DeleteEntry(r.Context(), id, userFrom(r).ID)
+	if err == nil {
+		if ferr := s.Archive.Remove(e); ferr != nil {
+			s.Log.Warn("could not remove files of deleted entry", "entry", id, "err", ferr)
+		}
+	}
+	s.respond(w, http.StatusOK, map[string]bool{"deleted": err == nil}, err)
+}
+
+func (s *Server) audio(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	e, err := s.Store.EntryFor(r.Context(), id, userFrom(r).ID)
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	f, err := os.Open(s.Archive.Path(e.AudioPath))
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	w.Header().Set("Content-Type", e.AudioMime)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, "", info.ModTime(), f)
+}
