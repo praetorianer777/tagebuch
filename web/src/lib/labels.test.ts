@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { formatDuration, moodOf } from './labels'
+import { de } from '../i18n/de'
+import { en } from '../i18n/en'
+import { formatDuration, moodOf, moods, relations } from './labels'
 import { extensionFor } from './uploads'
 
 describe('labels', () => {
+  it('has every relation and mood in both languages', () => {
+    for (const r of relations) {
+      expect(en.relations[r], r).toBeTruthy()
+      expect(de.relations[r], r).toBeTruthy()
+    }
+    for (const m of moods) {
+      expect(en.moods[m.value]).toBeTruthy()
+      expect(de.moods[m.value]).toBeTruthy()
+    }
+  })
+
   it('formats durations as m:ss', () => {
     expect(formatDuration(0)).toBe('0:00')
     expect(formatDuration(65.4)).toBe('1:05')
@@ -10,7 +23,7 @@ describe('labels', () => {
   })
 
   it('knows the moods GoTree uses', () => {
-    expect(moodOf('positive')?.label).toBe('Positiv')
+    expect(moodOf('positive')?.value).toBe('positive')
     expect(moodOf('')).toBeUndefined()
   })
 

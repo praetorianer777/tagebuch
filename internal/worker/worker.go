@@ -101,7 +101,7 @@ func (w *Worker) Step(ctx context.Context) (bool, error) {
 		}
 		w.Log.Info("transcribed", "entry", e.ID, "secs", time.Since(start).Round(time.Second), "chars", len(text))
 		if text == "" {
-			return true, w.Store.Fail(ctx, e.ID, "In der Aufnahme wurde keine Sprache erkannt.")
+			return true, w.Store.Fail(ctx, e.ID, "No speech was recognised in the recording.")
 		}
 		return true, w.Store.SaveTranscript(ctx, e.ID, text)
 	case store.StatusTranscribed:

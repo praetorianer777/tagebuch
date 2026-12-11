@@ -21,7 +21,7 @@ export function useRecorder(onDone: (r: Recording) => void) {
   const [state, setState] = useState<RecorderState>('idle')
   const [elapsed, setElapsed] = useState(0)
   const [level, setLevel] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<'insecure' | 'denied' | null>(null)
   const rec = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
   const started = useRef<Date>(new Date())
@@ -42,7 +42,7 @@ export function useRecorder(onDone: (r: Recording) => void) {
   const start = useCallback(async () => {
     setError(null)
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Dieser Browser kann nicht aufnehmen. Die App muss über HTTPS geöffnet werden.')
+      setError('insecure')
       return
     }
     let stream: MediaStream
@@ -55,7 +55,7 @@ export function useRecorder(onDone: (r: Recording) => void) {
         },
       })
     } catch {
-      setError('Kein Zugriff aufs Mikrofon. Bitte in den Browser-Einstellungen erlauben.')
+      setError('denied')
       return
     }
     const mimeType = pickMime()

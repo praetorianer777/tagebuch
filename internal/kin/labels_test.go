@@ -14,8 +14,12 @@ func TestWebLabelsMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	list := regexp.MustCompile(`(?s)export const relations = \[(.*?)\]`).FindSubmatch(src)
+	if list == nil {
+		t.Fatal("no relations list in web/src/lib/labels.ts")
+	}
 	var web []string
-	for _, m := range regexp.MustCompile(`\{ value: '([a-z]+)', label: '[^']*' \}`).FindAllSubmatch(src, -1) {
+	for _, m := range regexp.MustCompile(`'([a-z-]+)'`).FindAllSubmatch(list[1], -1) {
 		web = append(web, string(m[1]))
 	}
 	if !slices.Equal(web, Relations) {

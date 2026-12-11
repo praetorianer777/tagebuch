@@ -62,8 +62,6 @@ func markdownPath(audioRel string) string {
 	return strings.TrimSuffix(audioRel, filepath.Ext(audioRel)) + ".md"
 }
 
-var moodLabels = map[string]string{"positive": "positiv", "negative": "negativ", "informative": "informativ"}
-
 // Markdown renders a confirmed entry.
 func Markdown(e store.Entry) string {
 	q := func(s string) string {
@@ -77,22 +75,22 @@ func Markdown(e store.Entry) string {
 	if t, err := time.Parse(time.RFC3339, e.RecordedAt); err == nil {
 		recorded = t.Local().Format(time.RFC3339)
 	}
-	fmt.Fprintf(&b, "autor: %s\n", q(e.Author))
-	fmt.Fprintf(&b, "aufgenommen: %s\n", recorded)
-	fmt.Fprintf(&b, "titel: %s\n", q(e.Title))
-	fmt.Fprintf(&b, "stimmung: %s\n", moodLabels[e.Mood])
-	fmt.Fprintf(&b, "familie: %t\n", e.Family)
-	fmt.Fprintf(&b, "geteilt: %t\n", e.Shared)
+	fmt.Fprintf(&b, "author: %s\n", q(e.Author))
+	fmt.Fprintf(&b, "recorded: %s\n", recorded)
+	fmt.Fprintf(&b, "title: %s\n", q(e.Title))
+	fmt.Fprintf(&b, "mood: %s\n", e.Mood)
+	fmt.Fprintf(&b, "family: %t\n", e.Family)
+	fmt.Fprintf(&b, "shared: %t\n", e.Shared)
 	if len(e.Persons) == 0 {
-		b.WriteString("personen: []\n")
+		b.WriteString("persons: []\n")
 	} else {
-		b.WriteString("personen:\n")
+		b.WriteString("persons:\n")
 		for _, p := range e.Persons {
-			fmt.Fprintf(&b, "  - erwähnung: %s\n    name: %s\n    beziehung: %s\n", q(p.Mention), q(p.Name), p.Relation)
+			fmt.Fprintf(&b, "  - mention: %s\n    name: %s\n    relation: %s\n", q(p.Mention), q(p.Name), p.Relation)
 		}
 	}
 	fmt.Fprintf(&b, "audio: %s\n", q(filepath.Base(e.AudioPath)))
-	fmt.Fprintf(&b, "dauer_sekunden: %.0f\n", e.DurationSeconds)
+	fmt.Fprintf(&b, "duration_seconds: %.0f\n", e.DurationSeconds)
 	b.WriteString("---\n\n")
 	if e.Title != "" {
 		fmt.Fprintf(&b, "# %s\n\n", e.Title)
