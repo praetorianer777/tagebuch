@@ -138,7 +138,7 @@ can download it there, so `ollama pull` is not needed.
 Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
 wrong on short recordings.
 
-`COMPOSE_PROFILES` (`stt`, `llm`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
+`COMPOSE_PROFILES` (`stt`, `llm`, `https`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
 many cores the two services take (default 4).
 
 With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `latest-cpu`,
