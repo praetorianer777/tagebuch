@@ -17,7 +17,7 @@ export const secondary =
 export const textButton =
   'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 font-medium underline decoration-1 underline-offset-4 hover:bg-surface-2 disabled:opacity-40'
 
-export const card = 'rounded-2xl border border-line bg-surface shadow-sm shadow-stone-900/5'
+export const card = 'rounded-2xl border border-line bg-surface shadow-sm shadow-slate-900/5'
 
 export const hint = 'text-sm text-muted'
 

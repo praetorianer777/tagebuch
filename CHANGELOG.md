@@ -29,7 +29,7 @@
 - Error messages from the server are shown in the interface language.
 - Markdown files of entries confirmed before 0.2.0 are rewritten once with English keys on the next server
   start, so all files share one format.
-- Refreshed look: a warm terracotta accent, line icons in the bottom bar with a highlighted current page, a top
+- Refreshed look: calm blue tones, line icons in the bottom bar with a highlighted current page, a top
   bar with your initial leading to the account, and calmer cards.
 - Easier to read and to tap: higher contrast for grey text, above all in dark mode, buttons and links at least
   44 px tall, 16 px text in all input fields (no zooming on iPhone), a visible focus ring for keyboard users and
