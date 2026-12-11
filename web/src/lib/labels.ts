@@ -1,4 +1,5 @@
-import type { Mood } from '../api/client'
+import type { Mood, Person, Scope } from '../api/client'
+import type { Messages } from '../i18n/en'
 
 export const moods: { value: Mood; className: string }[] = [
   { value: 'positive', className: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100' },
@@ -56,4 +57,22 @@ export function formatDate(iso: string, locale: string) {
 export function formatDuration(seconds: number) {
   const s = Math.round(seconds)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+export function relationLabel(t: Messages, relation: string) {
+  return relation === 'unknown' ? t.relationUnknown : (t.relations[relation] ?? relation)
+}
+
+/** The name the people page groups by: the name if known, else the mention. */
+export function personName(p: Person) {
+  return p.name || p.mention
+}
+
+/** The journal of the scope, filtered to entries mentioning the person. */
+export function personLink(scope: Scope, name: string) {
+  return `${scope === 'family' ? '/family' : '/journal'}?${new URLSearchParams({ person: name })}`
+}
+
+export function formatDay(iso: string, locale: string) {
+  return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 }

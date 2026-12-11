@@ -7,6 +7,16 @@ export interface Person {
   relation: string
 }
 
+/** Someone mentioned in entries, as listed on the people page. */
+export interface PersonCount {
+  name: string
+  relation: string
+  count: number
+  latest: string
+}
+
+export type Scope = 'mine' | 'family'
+
 export interface User {
   id: number
   username: string
@@ -124,6 +134,8 @@ export const api = {
     request<{ counts: Record<Status, number> }>('GET', '/api/status', undefined, signal),
   entries: (params: Record<string, string>, signal?: AbortSignal) =>
     request<Entry[]>('GET', `/api/entries?${new URLSearchParams(params)}`, undefined, signal),
+  persons: (scope: Scope, signal?: AbortSignal) =>
+    request<PersonCount[]>('GET', `/api/persons?scope=${scope}`, undefined, signal),
   entry: (id: number, signal?: AbortSignal) => request<Entry>('GET', `/api/entries/${id}`, undefined, signal),
   upload: (form: FormData) => request<Entry>('POST', '/api/entries', form),
   update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),

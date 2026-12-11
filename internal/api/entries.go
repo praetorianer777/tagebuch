@@ -22,7 +22,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // shared entries of everyone.
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q")}
+	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person")}
 	if q.Get("scope") == "family" {
 		f.SharedOnly = true
 	} else {
@@ -37,6 +37,19 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	}
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	list, err := s.Store.ListEntries(r.Context(), f)
+	s.respond(w, http.StatusOK, list, err)
+}
+
+// listPersons lists who is mentioned in the user's confirmed entries, or
+// with scope=family in the shared entries of everyone.
+func (s *Server) listPersons(w http.ResponseWriter, r *http.Request) {
+	f := store.Filter{Statuses: []string{store.StatusConfirmed}}
+	if r.URL.Query().Get("scope") == "family" {
+		f.SharedOnly = true
+	} else {
+		f.UserID = userFrom(r).ID
+	}
+	list, err := s.Store.Persons(r.Context(), f)
 	s.respond(w, http.StatusOK, list, err)
 }
 
