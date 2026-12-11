@@ -44,12 +44,12 @@ export function useI18n(): I18n {
 export function LanguageSelect() {
   const { t, language, setLanguage } = useI18n()
   return (
-    <label className="inline-flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
+    <label className="inline-flex min-h-11 items-center gap-3 font-medium">
       {t.common.language}
       <select
         value={language}
         onChange={(e) => setLanguage(e.target.value as Language)}
-        className="rounded-lg border border-stone-300 bg-white px-2 py-1 dark:border-stone-700 dark:bg-stone-900"
+        className="min-h-11 rounded-lg border border-line-strong bg-surface px-3 text-base text-ink"
       >
         {Object.entries(languages).map(([code, name]) => (
           <option key={code} value={code} lang={code}>

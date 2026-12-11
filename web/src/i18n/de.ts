@@ -5,7 +5,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.r
 export const de: Messages = {
   locale: 'de-DE',
   common: {
-    back: '← Zurück',
+    back: 'Zurück',
     loading: 'Laden …',
     loadFailed: (msg) => `Laden fehlgeschlagen: ${msg}`,
     untitled: 'Ohne Titel',
@@ -71,6 +71,14 @@ export const de: Messages = {
     journal: 'Tagebuch',
     family: 'Familie',
     open: (n) => ` (${n} offen)`,
+    account: (name) => `${name} – Konto und Einstellungen`,
+  },
+  install: {
+    heading: 'App installieren',
+    banner: 'Leg Tagebuch auf den Home-Bildschirm: Es öffnet sich wie eine App, auch ohne Netz.',
+    install: 'App installieren',
+    ios: 'In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.',
+    dismiss: 'Nicht jetzt',
   },
   login: {
     username: 'Benutzername',

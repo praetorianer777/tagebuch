@@ -4,9 +4,7 @@ import { api } from '../api/client'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { currentSubscription, pushProblem, requestPermission, subscribe, timeZone } from '../lib/push'
-
-const button =
-  'rounded-lg bg-stone-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-white dark:text-stone-900'
+import { card, hint, primary, textButton } from '../lib/ui'
 
 async function load(signal: AbortSignal) {
   const problem = await pushProblem()
@@ -61,40 +59,45 @@ export function ReminderSettings() {
   const error = save.error ?? turnOff.error ?? query.error
 
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={submit} className={`${card} space-y-3 p-4`}>
       <h2 className="text-lg font-semibold">{t.reminder.heading}</h2>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{t.reminder.hint}</p>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{t.reminder.ios}</p>
+      <p className={hint}>{t.reminder.hint}</p>
+      <p className={hint}>{t.reminder.ios}</p>
       {query.isPending && <p>{t.common.loading}</p>}
       {query.data?.problem === 'unsupported' && <p role="status">{t.reminder.unsupported}</p>}
       {query.data?.problem === 'denied' && <p role="status">{t.reminder.denied}</p>}
       {query.data?.state && (
         <>
           {reminder && (
-            <p role="status" className="text-emerald-700 dark:text-emerald-400">
+            <p role="status" className="text-success">
               {t.reminder.on(reminder.time)}
             </p>
           )}
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
             <label className="block">
-              <span className="mb-1 block text-sm">{t.reminder.time}</span>
+              <span className="mb-1 block text-sm font-medium">{t.reminder.time}</span>
               <input
                 type="time"
                 required
-                className="rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900"
+                className="min-h-11 rounded-lg border border-line-strong bg-surface px-3 py-2 text-base text-ink"
                 value={shown}
                 onChange={(e) => setTime(e.target.value)}
               />
             </label>
             <button
               type="submit"
-              className={button}
+              className={primary}
               disabled={save.isPending || turnOff.isPending || (!!reminder && shown === reminder.time)}
             >
               {reminder ? t.reminder.save : t.reminder.turnOn}
             </button>
             {reminder && (
-              <button type="button" className="underline" disabled={turnOff.isPending} onClick={() => turnOff.mutate()}>
+              <button
+                type="button"
+                className={textButton}
+                disabled={turnOff.isPending}
+                onClick={() => turnOff.mutate()}
+              >
                 {t.reminder.turnOff}
               </button>
             )}
@@ -102,7 +105,7 @@ export function ReminderSettings() {
         </>
       )}
       {error && (
-        <p role="alert" className="text-rose-700 dark:text-rose-400">
+        <p role="alert" className="text-danger">
           {t.reminder.failed(errorText(t, error))}
         </p>
       )}

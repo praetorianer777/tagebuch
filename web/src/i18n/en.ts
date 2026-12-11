@@ -5,7 +5,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.r
 export const en = {
   locale: 'en-GB',
   common: {
-    back: '← Back',
+    back: 'Back',
     loading: 'Loading …',
     loadFailed: (msg: string) => `Loading failed: ${msg}`,
     untitled: 'Untitled',
@@ -70,6 +70,14 @@ export const en = {
     journal: 'Diary',
     family: 'Family',
     open: (n: number) => ` (${n} open)`,
+    account: (name: string) => `${name} – account and settings`,
+  },
+  install: {
+    heading: 'Install the app',
+    banner: 'Put Tagebuch on your home screen: it opens like an app, also without a network.',
+    install: 'Install app',
+    ios: 'In Safari tap Share, then “Add to Home Screen”.',
+    dismiss: 'Not now',
   },
   login: {
     username: 'Username',

@@ -3,9 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
+import { Icon, type IconName } from './components/Icon'
 import { useI18n } from './i18n'
 import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
+import { pageTitle, primary } from './lib/ui'
 import { flushPending } from './lib/uploads'
 import { Account } from './pages/Account'
 import { EntryPage } from './pages/EntryPage'
@@ -66,13 +68,10 @@ export function App() {
   if (unauthorized || (!auth.isError && !me)) return <Login />
   if (!me) {
     return (
-      <main className="mx-auto max-w-md p-6">
+      <main className="mx-auto max-w-md space-y-4 p-6">
+        <h1 className={pageTitle}>Tagebuch</h1>
         <p role="alert">{t.app.offline}</p>
-        <button
-          type="button"
-          className="mt-4 rounded-lg bg-stone-900 px-4 py-2 text-white"
-          onClick={() => auth.refetch()}
-        >
+        <button type="button" className={primary} onClick={() => auth.refetch()}>
           {t.app.retry}
         </button>
       </main>
@@ -118,33 +117,46 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   const location = useLocation()
   const people = location.pathname === '/people'
   const familyPeople = people && new URLSearchParams(location.search).get('scope') === 'family'
-  const tab = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-500'}`
+  const journalActive = people && !familyPeople
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+    <div className="flex min-h-dvh flex-col">
       {offline && (
-        <p
-          role="status"
-          className="bg-stone-200 px-4 py-2 text-sm text-stone-800 dark:bg-stone-800 dark:text-stone-200"
-        >
+        <p role="status" className="bg-surface-2 px-4 py-2 text-center text-sm text-ink">
           {t.app.offlineMode}
         </p>
       )}
       {needRefresh && (
-        <div className="flex items-center justify-between gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-950">
+        <div className="flex items-center justify-center gap-3 bg-amber-100 px-4 text-sm text-amber-950">
           {t.app.update}
-          <button type="button" className="font-semibold underline" onClick={() => updateServiceWorker(true)}>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center px-2 font-semibold underline underline-offset-4"
+            onClick={() => updateServiceWorker(true)}
+          >
             {t.app.reload}
           </button>
         </div>
       )}
-      <header className="flex items-center justify-end px-4 pt-3 text-sm text-stone-500">
-        <Link to="/account" className="rounded-full px-3 py-1 hover:bg-stone-100 dark:hover:bg-stone-800">
-          {me.displayName} ⚙
-        </Link>
+      <header className="sticky top-0 z-10 border-b border-line bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-xl items-center justify-between gap-3 px-4">
+          <span className="font-display text-xl font-semibold text-ink">Tagebuch</span>
+          <Link
+            to="/account"
+            aria-label={t.app.account(me.displayName)}
+            className="-mr-1.5 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full p-1 hover:bg-surface-2 sm:pl-3"
+          >
+            <span className="hidden text-sm text-muted sm:inline">{me.displayName}</span>
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent"
+            >
+              {initial(me.displayName || me.username)}
+            </span>
+          </Link>
+        </div>
       </header>
-      <main className="flex-1 px-4 pt-1 pb-24">
+      <main className="mx-auto w-full max-w-xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <Routes>
           <Route path="/" element={<Record />} />
           <Route path="/review" element={<Review />} />
@@ -158,41 +170,69 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
       </main>
       <nav
         aria-label={t.app.nav}
-        className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-stone-800 dark:bg-stone-900/95"
+        className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
-        <div className="mx-auto flex max-w-2xl">
-          <NavLink to="/" end className={tab}>
-            <span aria-hidden="true" className="text-xl">
-              🎙️
-            </span>
-            {t.app.record}
-          </NavLink>
-          <NavLink to="/review" className={tab}>
-            <span aria-hidden="true" className="relative text-xl">
-              ✅
-              {toReview > 0 && (
-                <span className="absolute -top-1 -right-3 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">
-                  {toReview}
-                </span>
-              )}
-            </span>
-            {t.app.review}
-            {toReview > 0 && <span className="sr-only">{t.app.open(toReview)}</span>}
-          </NavLink>
-          <NavLink to="/journal" className={({ isActive }) => tab({ isActive: isActive || (people && !familyPeople) })}>
-            <span aria-hidden="true" className="text-xl">
-              📖
-            </span>
-            {t.app.journal}
-          </NavLink>
-          <NavLink to="/family" className={({ isActive }) => tab({ isActive: isActive || familyPeople })}>
-            <span aria-hidden="true" className="text-xl">
-              👪
-            </span>
-            {t.app.family}
-          </NavLink>
+        <div className="mx-auto flex max-w-xl">
+          <NavItem to="/" end icon="mic" label={t.app.record} />
+          <NavItem
+            to="/review"
+            icon="check"
+            label={t.app.review}
+            badge={toReview > 0 ? toReview : undefined}
+            extra={toReview > 0 ? t.app.open(toReview) : undefined}
+          />
+          <NavItem to="/journal" icon="book" label={t.app.journal} alsoActive={journalActive} />
+          <NavItem to="/family" icon="family" label={t.app.family} alsoActive={familyPeople} />
         </div>
       </nav>
     </div>
+  )
+}
+
+function initial(name: string) {
+  return Array.from(name.trim())[0]?.toUpperCase() ?? '?'
+}
+
+function NavItem(props: {
+  to: string
+  end?: boolean
+  icon: IconName
+  label: string
+  alsoActive?: boolean
+  badge?: number
+  extra?: string
+}) {
+  return (
+    <NavLink
+      to={props.to}
+      end={props.end}
+      className={({ isActive }) =>
+        `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-sm ${
+          isActive || props.alsoActive ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-ink'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            className={`relative flex h-8 w-16 items-center justify-center rounded-full transition-colors ${
+              isActive || props.alsoActive ? 'bg-accent-soft' : ''
+            }`}
+          >
+            <Icon name={props.icon} />
+            {props.badge !== undefined && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 right-1 min-w-5 rounded-full bg-rose-600 px-1.5 text-center text-xs leading-5 font-bold text-white"
+              >
+                {props.badge}
+              </span>
+            )}
+          </span>
+          {props.label}
+          {props.extra && <span className="sr-only">{props.extra}</span>}
+        </>
+      )}
+    </NavLink>
   )
 }

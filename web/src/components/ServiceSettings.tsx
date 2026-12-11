@@ -3,8 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { api, type PullLine, type Setting } from '../api/client'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
-
-const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900'
+import { card, field, hint, primary, textButton } from '../lib/ui'
 
 const groups = [
   { service: 'stt', names: ['sttUrl', 'sttModel', 'sttLanguage', 'sttKey'] },
@@ -16,9 +15,9 @@ export function ServiceSettings() {
   const { t } = useI18n()
   const settings = useQuery({ queryKey: ['settings'], queryFn: ({ signal }) => api.settings(signal) })
   return (
-    <div className="space-y-3">
+    <div className={`${card} space-y-3 p-4`}>
       <h2 className="text-lg font-semibold">{t.settings.heading}</h2>
-      <p className="text-sm text-stone-600 dark:text-stone-400">{t.settings.hint}</p>
+      <p className={hint}>{t.settings.hint}</p>
       {settings.isError && <p role="alert">{t.common.loadFailed(errorText(t, settings.error))}</p>}
       {settings.data && <SettingsForm key={JSON.stringify(settings.data)} settings={settings.data} />}
     </div>
@@ -59,8 +58,8 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
   return (
     <form onSubmit={submit} className="space-y-6">
       {groups.map((g) => (
-        <fieldset key={g.service} className="space-y-3 rounded-xl border border-stone-200 p-4 dark:border-stone-800">
-          <legend className="px-1 font-medium">{t.settings.groups[g.service]}</legend>
+        <fieldset key={g.service} className="space-y-3 rounded-xl border border-line p-4">
+          <legend className="px-1 font-semibold">{t.settings.groups[g.service]}</legend>
           {g.names.map((name) => {
             const s = byName[name]
             if (!s) return null
@@ -69,7 +68,7 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
               const resetting = resetSecrets.includes(name)
               return (
                 <label key={name} className="block">
-                  <span className="mb-1 block text-sm">{label}</span>
+                  <span className="mb-1 block text-sm font-medium">{label}</span>
                   <input
                     type="password"
                     autoComplete="off"
@@ -81,7 +80,7 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
                   {s.overridden && (
                     <button
                       type="button"
-                      className="mt-1 text-sm underline"
+                      className={`${textButton} -ml-2 text-accent`}
                       aria-pressed={resetting}
                       onClick={() => setResetSecrets((r) => (resetting ? r.filter((n) => n !== name) : [...r, name]))}
                     >
@@ -94,7 +93,7 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
             if (name === 'llmApi') {
               return (
                 <label key={name} className="block">
-                  <span className="mb-1 block text-sm">{label}</span>
+                  <span className="mb-1 block text-sm font-medium">{label}</span>
                   <select className={field} value={values[name] ?? ''} onChange={(e) => set(name, e.target.value)}>
                     <option value="">{t.settings.defaultOption(s.default)}</option>
                     <option value="ollama">Ollama</option>
@@ -105,7 +104,7 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
             }
             return (
               <label key={name} className="block">
-                <span className="mb-1 block text-sm">{label}</span>
+                <span className="mb-1 block text-sm font-medium">{label}</span>
                 <input
                   className={field}
                   value={values[name] ?? ''}
@@ -114,12 +113,8 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
                   spellCheck={false}
                   onChange={(e) => set(name, e.target.value)}
                 />
-                {name === 'sttLanguage' && (
-                  <span className="mt-1 block text-xs text-stone-500">{t.settings.languageHint}</span>
-                )}
-                {name === 'llmModel' && (
-                  <span className="mt-1 block text-xs text-stone-500">{t.settings.modelHint}</span>
-                )}
+                {name === 'sttLanguage' && <span className={`mt-1 block ${hint}`}>{t.settings.languageHint}</span>}
+                {name === 'llmModel' && <span className={`mt-1 block ${hint}`}>{t.settings.modelHint}</span>}
               </label>
             )
           })}
@@ -130,20 +125,16 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
         </fieldset>
       ))}
       {save.isError && (
-        <p role="alert" className="text-rose-700 dark:text-rose-400">
+        <p role="alert" className="text-danger">
           {errorText(t, save.error)}
         </p>
       )}
       {save.isSuccess && (
-        <p role="status" className="text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-success">
           {t.settings.saved}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={save.isPending}
-        className="rounded-lg bg-stone-900 px-4 py-2 font-medium text-white disabled:opacity-40 dark:bg-white dark:text-stone-900"
-      >
+      <button type="submit" disabled={save.isPending} className={primary}>
         {t.settings.save}
       </button>
     </form>
@@ -154,20 +145,24 @@ function ServiceTest({ service }: { service: 'stt' | 'llm' }) {
   const { t } = useI18n()
   const test = useMutation({ mutationFn: () => api.testService(service) })
   return (
-    <div className="text-sm">
-      <button type="button" className="underline" disabled={test.isPending} onClick={() => test.mutate()}>
-        {test.isPending ? t.settings.testing : t.settings.test}
-      </button>
-      <span className="ml-1 text-xs text-stone-500">{t.settings.testHint}</span>
-      {test.data && (
-        <p
-          role="status"
-          className={`mt-1 break-words ${test.data.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}
+    <div>
+      <div className="flex flex-wrap items-center gap-x-2">
+        <button
+          type="button"
+          className={`${textButton} -ml-2 text-accent`}
+          disabled={test.isPending}
+          onClick={() => test.mutate()}
         >
+          {test.isPending ? t.settings.testing : t.settings.test}
+        </button>
+        <span className={hint}>{t.settings.testHint}</span>
+      </div>
+      {test.data && (
+        <p role="status" className={`mt-1 text-sm break-words ${test.data.ok ? 'text-success' : 'text-danger'}`}>
           {test.data.ok ? '✓' : '✗'} {test.data.detail} ({test.data.seconds.toFixed(1)} s)
         </p>
       )}
-      {test.isError && <p className="mt-1 text-rose-700 dark:text-rose-400">{errorText(t, test.error)}</p>}
+      {test.isError && <p className="mt-1 text-sm text-danger">{errorText(t, test.error)}</p>}
     </div>
   )
 }
@@ -195,21 +190,19 @@ function OllamaModel({ url, model }: { url: string; model: string }) {
 
   return (
     <div className="text-sm">
-      {status.isPending && <p className="text-stone-500">{t.settings.modelChecking}</p>}
-      {status.isError && <p className="text-rose-700 dark:text-rose-400">{errorText(t, status.error)}</p>}
-      {st?.error && <p className="break-words text-rose-700 dark:text-rose-400">{t.settings.modelUnknown(st.error)}</p>}
-      {st && !st.error && st.present && (
-        <p className="text-emerald-700 dark:text-emerald-400">✓ {t.settings.modelPresent(st.model)}</p>
-      )}
+      {status.isPending && <p className="text-muted">{t.settings.modelChecking}</p>}
+      {status.isError && <p className="text-danger">{errorText(t, status.error)}</p>}
+      {st?.error && <p className="break-words text-danger">{t.settings.modelUnknown(st.error)}</p>}
+      {st && !st.error && st.present && <p className="text-success">✓ {t.settings.modelPresent(st.model)}</p>}
       {st && !st.error && !st.present && !pull.isPending && (
-        <p className="text-amber-700 dark:text-amber-400">
+        <p className="text-warning">
           {st.pulling ? t.settings.modelPulling(st.model) : t.settings.modelMissing(st.model)}
         </p>
       )}
       {st && !st.error && !st.present && !st.pulling && (
         <button
           type="button"
-          className="mt-1 underline"
+          className={`${textButton} -ml-2 text-accent`}
           disabled={pull.isPending}
           onClick={() => {
             pull.reset()
@@ -228,16 +221,16 @@ function OllamaModel({ url, model }: { url: string; model: string }) {
           {percent !== null && (
             <progress className="w-full" max={100} value={percent} aria-label={t.settings.downloadProgress} />
           )}
-          <p className="text-xs text-stone-500">{t.settings.downloadHint}</p>
+          <p className="text-muted">{t.settings.downloadHint}</p>
         </div>
       )}
       {pull.isSuccess && (
-        <p role="status" className="mt-1 text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="mt-1 text-success">
           {t.settings.downloaded}
         </p>
       )}
       {pull.isError && (
-        <p role="alert" className="mt-1 break-words text-rose-700 dark:text-rose-400">
+        <p role="alert" className="mt-1 break-words text-danger">
           {t.settings.downloadFailed(errorText(t, pull.error))}
         </p>
       )}

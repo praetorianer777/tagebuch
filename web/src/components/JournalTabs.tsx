@@ -10,16 +10,16 @@ export function JournalTabs({ scope, current }: { scope: Scope; current: 'entrie
     { key: 'people', label: t.people.heading, to: scope === 'family' ? '/people?scope=family' : '/people' },
   ] as const
   return (
-    <nav aria-label={t.people.tabs} className="flex gap-1 border-b border-stone-200 text-sm dark:border-stone-800">
+    <nav aria-label={t.people.tabs} className="flex gap-2 border-b border-line">
       {tabs.map((tab) => (
         <Link
           key={tab.key}
           to={tab.to}
           aria-current={current === tab.key ? 'page' : undefined}
-          className={`-mb-px border-b-2 px-3 py-2 ${
+          className={`-mb-px inline-flex min-h-12 items-center border-b-2 px-4 ${
             current === tab.key
-              ? 'border-stone-900 font-semibold dark:border-white'
-              : 'border-transparent text-stone-500 hover:text-stone-900 dark:hover:text-white'
+              ? 'border-accent font-semibold text-accent'
+              : 'border-transparent font-medium text-muted hover:text-ink'
           }`}
         >
           {tab.label}

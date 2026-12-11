@@ -3,10 +3,12 @@ import { useDeferredValue } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type Scope } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
+import { Icon } from '../components/Icon'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { moods } from '../lib/labels'
+import { chip, field, hint, pageTitle } from '../lib/ui'
 
 export function Journal({ scope }: { scope: Scope }) {
   const { t } = useI18n()
@@ -38,36 +40,29 @@ export function Journal({ scope }: { scope: Scope }) {
     placeholderData: (prev) => prev,
   })
 
-  const chip = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-sm ${
-      active
-        ? 'border-stone-900 bg-stone-900 text-white dark:border-white dark:bg-white dark:text-stone-900'
-        : 'border-stone-300 dark:border-stone-700'
-    }`
-
   return (
     <section className="space-y-4">
       <JournalTabs scope={scope} current="entries" />
-      <h1 className="text-2xl font-semibold">{scope === 'family' ? t.journal.family : t.journal.mine}</h1>
-      {scope === 'family' && <p className="text-sm text-stone-600 dark:text-stone-400">{t.journal.familyHint}</p>}
+      <h1 className={pageTitle}>{scope === 'family' ? t.journal.family : t.journal.mine}</h1>
+      {scope === 'family' && <p className={hint}>{t.journal.familyHint}</p>}
       <input
         type="search"
         placeholder={t.journal.search}
         aria-label={t.journal.searchLabel}
         value={q}
         onChange={(e) => set('q', e.target.value)}
-        className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900"
+        className={field}
       />
       <div className="flex flex-wrap gap-2">
         {person && (
           <button
             type="button"
             aria-label={t.people.removeFilter(person)}
-            className={`${chip(true)} inline-flex items-center gap-2`}
+            className={chip(true)}
             onClick={() => set('person', '')}
           >
             {t.people.filter(person)}
-            <span aria-hidden="true">✕</span>
+            <Icon name="close" size={18} />
           </button>
         )}
         {moods.map((m) => (
@@ -92,7 +87,7 @@ export function Journal({ scope }: { scope: Scope }) {
       </div>
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && list.data.length === 0 && (
-        <p className="text-stone-600 dark:text-stone-400">
+        <p className="text-muted">
           {q || mood || family || person
             ? t.journal.noMatch
             : scope === 'family'
@@ -102,7 +97,7 @@ export function Journal({ scope }: { scope: Scope }) {
       )}
       <div className="space-y-3">
         {list.data?.map((e) => (
-          <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} />
+          <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} level={2} />
         ))}
       </div>
     </section>

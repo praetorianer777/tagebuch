@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, api, type Entry, type EntryInput, type Person } from '../api/client'
+import { Icon } from '../components/Icon'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { formatDate, moodOf, moods, personLink, personName, relationLabel, relations } from '../lib/labels'
 import { useMe } from '../lib/me'
+import { checkRow, field, hint, pageTitle, primary, secondary, textArea, textButton } from '../lib/ui'
 
 export function EntryPage() {
   const { t } = useI18n()
@@ -22,7 +24,7 @@ export function EntryPage() {
         {entry.error instanceof ApiError && entry.error.code === 'not_found'
           ? t.entry.notFound
           : errorText(t, entry.error)}{' '}
-        <Link to="/review" className="underline">
+        <Link to="/review" className={`${textButton} text-accent`}>
           {t.common.back}
         </Link>
       </p>
@@ -106,23 +108,23 @@ function EntryForm({ entry }: { entry: Entry }) {
       persons: f.persons.map((x, j) => (j === i ? { ...x, ...p } : x)),
     }))
 
-  const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 dark:border-stone-700 dark:bg-stone-900'
   const suggested = moodOf(entry.suggestedMood)
 
   return (
     <article className="space-y-5">
-      <div className="text-sm text-stone-500">
-        <Link to={confirmed ? '/journal' : '/review'} className="underline">
-          {t.common.back}
-        </Link>
-        <span className="ml-3">{formatDate(entry.recordedAt, t.locale)}</span>
-      </div>
+      <header className="space-y-1">
+        <BackLink to={confirmed ? '/journal' : '/review'} />
+        <h1 className={pageTitle}>{entry.title || (busy ? t.common.newRecording : t.common.untitled)}</h1>
+        <p className={hint}>
+          <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
+        </p>
+      </header>
 
       {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
       <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
 
       {entry.status === 'failed' && (
-        <p role="alert" className="rounded-lg bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">
+        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">
           {t.entry.failed(entry.error)}
         </p>
       )}
@@ -134,19 +136,13 @@ function EntryForm({ entry }: { entry: Entry }) {
 
       <label className="block">
         <span className="mb-1 block text-sm font-medium">{t.entry.text}</span>
-        <textarea
-          className={`${field} min-h-48 leading-relaxed`}
-          value={form.text}
-          onChange={(e) => setForm({ ...form, text: e.target.value })}
-        />
+        <textarea className={textArea} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
       </label>
 
       <fieldset>
         <legend className="mb-2 text-sm font-medium">
           {t.entry.mood}
-          {suggested && (
-            <span className="font-normal text-stone-500">{t.entry.suggestion(t.moods[suggested.value])}</span>
-          )}
+          {suggested && <span className="font-normal text-muted">{t.entry.suggestion(t.moods[suggested.value])}</span>}
         </legend>
         <div className="grid grid-cols-3 gap-2">
           {moods.map((m) => (
@@ -155,8 +151,10 @@ function EntryForm({ entry }: { entry: Entry }) {
               type="button"
               aria-pressed={form.mood === m.value}
               onClick={() => setForm({ ...form, mood: m.value })}
-              className={`rounded-lg border-2 py-3 font-medium ${
-                form.mood === m.value ? `${m.className} border-current` : 'border-stone-200 dark:border-stone-700'
+              className={`min-h-12 rounded-xl border-2 px-1 py-2 font-medium ${
+                form.mood === m.value
+                  ? `${m.className} border-current`
+                  : 'border-line-strong bg-surface hover:bg-surface-2'
               }`}
             >
               {t.moods[m.value]}
@@ -165,49 +163,45 @@ function EntryForm({ entry }: { entry: Entry }) {
         </div>
       </fieldset>
 
-      <label className="flex items-center gap-3">
+      <label className={checkRow}>
         <input
           type="checkbox"
-          className="h-6 w-6 accent-amber-600"
+          className="h-6 w-6 shrink-0 accent-amber-600"
           checked={form.family}
           onChange={(e) => setForm({ ...form, family: e.target.checked })}
         />
         <span>
           {t.entry.family}
           {entry.suggestedFamily !== null && (
-            <span className="text-sm text-stone-500">
+            <span className="text-sm text-muted">
               {t.entry.suggestion(entry.suggestedFamily ? t.common.yes : t.common.no)}
             </span>
           )}
         </span>
       </label>
 
-      <label className="flex items-center gap-3">
+      <label className={checkRow}>
         <input
           type="checkbox"
-          className="h-6 w-6 accent-violet-600"
+          className="h-6 w-6 shrink-0 accent-violet-600"
           checked={form.shared}
           onChange={(e) => setForm({ ...form, shared: e.target.checked })}
         />
         <span>
           {t.entry.share}
-          <span className="block text-sm text-stone-500">
-            {confirmed ? t.entry.sharedConfirmed : t.entry.sharedLater}
-          </span>
+          <span className="block text-sm text-muted">{confirmed ? t.entry.sharedConfirmed : t.entry.sharedLater}</span>
         </span>
       </label>
 
       <fieldset className="space-y-3">
         <legend className="mb-2 text-sm font-medium">{t.entry.persons}</legend>
-        {form.persons.length === 0 && <p className="text-sm text-stone-500">{t.entry.none}</p>}
+        {form.persons.length === 0 && <p className={hint}>{t.entry.none}</p>}
         {form.persons.map((p, i) => (
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: persons have no id and keep their order while editing
             key={i}
-            className={`grid grid-cols-[1fr_auto] gap-2 rounded-lg border p-3 ${
-              p.relation === 'unknown'
-                ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40'
-                : 'border-stone-200 dark:border-stone-800'
+            className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-3 ${
+              p.relation === 'unknown' ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40' : 'border-line bg-surface'
             }`}
           >
             <div className="grid gap-2 sm:grid-cols-3">
@@ -237,7 +231,10 @@ function EntryForm({ entry }: { entry: Entry }) {
                 ))}
               </select>
               {confirmed && !dirty && personName(p) && (
-                <Link to={personLink('mine', personName(p))} className="text-sm underline sm:col-span-3">
+                <Link
+                  to={personLink('mine', personName(p))}
+                  className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}
+                >
                   {t.people.entriesWith(personName(p))}
                 </Link>
               )}
@@ -245,7 +242,7 @@ function EntryForm({ entry }: { entry: Entry }) {
             <button
               type="button"
               aria-label={t.entry.remove(p.mention)}
-              className="self-start rounded-lg px-3 py-2 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
+              className="flex h-11 w-11 items-center justify-center self-start rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
               onClick={() =>
                 setForm((f) => ({
                   ...f,
@@ -253,13 +250,13 @@ function EntryForm({ entry }: { entry: Entry }) {
                 }))
               }
             >
-              ✕
+              <Icon name="close" size={20} />
             </button>
           </div>
         ))}
         <button
           type="button"
-          className="text-sm underline"
+          className={`${textButton} -ml-2 text-accent`}
           onClick={() =>
             setForm((f) => ({
               ...f,
@@ -272,7 +269,7 @@ function EntryForm({ entry }: { entry: Entry }) {
       </fieldset>
 
       {error && (
-        <p role="alert" className="text-rose-700 dark:text-rose-400">
+        <p role="alert" className="text-danger">
           {errorText(t, error)}
         </p>
       )}
@@ -283,7 +280,7 @@ function EntryForm({ entry }: { entry: Entry }) {
             type="button"
             disabled={!form.mood || !form.text.trim() || confirm.isPending || busy}
             onClick={() => confirm.mutate()}
-            className="flex-1 rounded-lg bg-emerald-700 py-3 font-semibold text-white disabled:opacity-40"
+            className={`${primary} flex-1`}
           >
             {t.entry.confirm}
           </button>
@@ -292,43 +289,46 @@ function EntryForm({ entry }: { entry: Entry }) {
           type="button"
           disabled={!dirty || save.isPending || busy || (confirmed && !form.mood)}
           onClick={() => save.mutate()}
-          className="flex-1 rounded-lg border border-stone-300 py-3 font-medium disabled:opacity-40 dark:border-stone-700"
+          className={`${secondary} flex-1`}
         >
           {save.isSuccess && !dirty ? t.entry.saved : t.entry.save}
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-stone-200 pt-4 text-sm dark:border-stone-800">
-        {!confirmed && (
-          <button type="button" className="underline" disabled={reprocess.isPending} onClick={() => reprocess.mutate()}>
-            {entry.transcript ? t.entry.reclassify : t.entry.retranscribe}
-          </button>
-        )}
-        {confirmDelete ? (
-          <span className="flex gap-3">
-            {t.entry.reallyDelete}
-            <button type="button" className="font-semibold text-rose-700 underline" onClick={() => remove.mutate()}>
-              {t.entry.yesDelete}
+      <div className="border-t border-line pt-3">
+        <div className="-mx-2 flex flex-wrap items-center gap-x-6">
+          {!confirmed && (
+            <button
+              type="button"
+              className={textButton}
+              disabled={reprocess.isPending}
+              onClick={() => reprocess.mutate()}
+            >
+              {entry.transcript ? t.entry.reclassify : t.entry.retranscribe}
             </button>
-            <button type="button" className="underline" onClick={() => setConfirmDelete(false)}>
-              {t.common.no}
+          )}
+          {confirmDelete ? (
+            <span className="flex flex-wrap items-center gap-x-4">
+              <span className="px-2">{t.entry.reallyDelete}</span>
+              <button type="button" className={`${textButton} text-danger`} onClick={() => remove.mutate()}>
+                {t.entry.yesDelete}
+              </button>
+              <button type="button" className={textButton} onClick={() => setConfirmDelete(false)}>
+                {t.common.no}
+              </button>
+            </span>
+          ) : (
+            <button type="button" className={`${textButton} text-danger`} onClick={() => setConfirmDelete(true)}>
+              {t.entry.delete}
             </button>
-          </span>
-        ) : (
-          <button
-            type="button"
-            className="text-rose-700 underline dark:text-rose-400"
-            onClick={() => setConfirmDelete(true)}
-          >
-            {t.entry.delete}
-          </button>
-        )}
+          )}
+        </div>
       </div>
 
       {entry.transcript && entry.transcript !== form.text && (
-        <details className="text-sm text-stone-600 dark:text-stone-400">
-          <summary className="cursor-pointer">{t.entry.original}</summary>
-          <p className="mt-2 whitespace-pre-wrap">{entry.transcript}</p>
+        <details className="text-muted">
+          <summary className="cursor-pointer py-2.5 font-medium">{t.entry.original}</summary>
+          <p className="mt-1 leading-relaxed whitespace-pre-wrap">{entry.transcript}</p>
         </details>
       )}
     </article>
@@ -341,15 +341,13 @@ function SharedEntry({ entry }: { entry: Entry }) {
   const mood = moodOf(entry.mood)
   return (
     <article className="space-y-5">
-      <div className="text-sm text-stone-500">
-        <Link to="/family" className="underline">
-          {t.common.back}
-        </Link>
-        <span className="ml-3">
-          {entry.author} · {formatDate(entry.recordedAt, t.locale)}
-        </span>
-      </div>
-      <h1 className="text-2xl font-semibold">{entry.title || t.common.untitled}</h1>
+      <header className="space-y-1">
+        <BackLink to="/family" />
+        <h1 className={pageTitle}>{entry.title || t.common.untitled}</h1>
+        <p className={hint}>
+          {entry.author} · <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
+        </p>
+      </header>
       <div className="flex flex-wrap gap-2">
         {mood && (
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${mood.className}`}>
@@ -359,27 +357,40 @@ function SharedEntry({ entry }: { entry: Entry }) {
       </div>
       {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
       <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
-      <p className="leading-relaxed whitespace-pre-wrap">{entry.text}</p>
+      <p className="text-lg leading-relaxed whitespace-pre-wrap">{entry.text}</p>
       {entry.persons.length > 0 && (
         <section>
-          <h2 className="mb-2 text-sm font-medium">{t.entry.persons}</h2>
-          <ul className="space-y-1">
+          <h2 className="mb-1 font-semibold">{t.entry.persons}</h2>
+          <ul>
             {entry.persons.map((p) => (
               <li key={`${p.mention}-${p.relation}`}>
                 <Link
                   to={personLink('family', personName(p))}
                   title={t.people.entriesWith(personName(p))}
-                  className="underline decoration-stone-300 underline-offset-2 hover:decoration-current"
+                  className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
                 >
                   {p.mention}
                   {p.name && p.name !== p.mention && ` (${p.name})`}
                 </Link>
-                <span className="text-stone-500"> · {relationLabel(t, p.relation)}</span>
+                <span className="text-muted"> · {relationLabel(t, p.relation)}</span>
               </li>
             ))}
           </ul>
         </section>
       )}
     </article>
+  )
+}
+
+function BackLink({ to }: { to: string }) {
+  const { t } = useI18n()
+  return (
+    <Link
+      to={to}
+      className="-ml-3 inline-flex min-h-11 items-center gap-1 rounded-lg pr-3 pl-1 font-medium text-accent hover:bg-surface-2"
+    >
+      <Icon name="back" size={20} />
+      {t.common.back}
+    </Link>
   )
 }
