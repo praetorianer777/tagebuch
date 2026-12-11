@@ -93,8 +93,8 @@ export function Record() {
         style={{
           boxShadow: recording ? `0 0 0 ${ring}px rgb(244 63 94 / 0.25)` : undefined,
         }}
-        className={`mt-2 flex h-48 w-48 items-center justify-center rounded-full text-white shadow-xl shadow-stone-900/15 ring-8 transition-[box-shadow,background-color] duration-100 focus-visible:outline-4 focus-visible:outline-offset-8 ${
-          recording ? 'bg-rose-600 ring-rose-600/15' : 'bg-stone-900 ring-accent-soft dark:bg-stone-700'
+        className={`mt-2 flex h-48 w-48 items-center justify-center rounded-full text-white shadow-xl shadow-slate-900/15 ring-8 transition-[box-shadow,background-color] duration-100 focus-visible:outline-4 focus-visible:outline-offset-8 ${
+          recording ? 'bg-rose-600 ring-rose-600/15' : 'bg-[#1d3a5c] ring-accent-soft dark:bg-[#2b4a70]'
         }`}
       >
         {recording ? (

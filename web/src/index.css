@@ -7,16 +7,16 @@
 @theme static {
   --font-display: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 
-  --color-canvas: #fafaf9;
+  --color-canvas: #f7f9fc;
   --color-surface: #ffffff;
-  --color-surface-2: #f5f5f4;
-  --color-ink: #1c1917;
-  --color-muted: #57534e;
-  --color-line: #e7e5e4;
-  --color-line-strong: #8a817b;
-  --color-accent: #a8431f;
-  --color-accent-strong: #8c3518;
-  --color-accent-soft: #fbe9df;
+  --color-surface-2: #eef3f9;
+  --color-ink: #142033;
+  --color-muted: #4a5a70;
+  --color-line: #dfe6ef;
+  --color-line-strong: #7a8a9e;
+  --color-accent: #2f5f8f;
+  --color-accent-strong: #244c74;
+  --color-accent-soft: #e2ecf7;
   --color-on-accent: #ffffff;
   --color-danger: #be123c;
   --color-success: #047857;
@@ -25,17 +25,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-canvas: #0c0a09;
-    --color-surface: #1c1917;
-    --color-surface-2: #292524;
-    --color-ink: #f5f5f4;
-    --color-muted: #a8a29e;
-    --color-line: #34302c;
-    --color-line-strong: #78716c;
-    --color-accent: #f0a07a;
-    --color-accent-strong: #f5b896;
-    --color-accent-soft: #4a2418;
-    --color-on-accent: #1c1917;
+    --color-canvas: #0c1320;
+    --color-surface: #141d2d;
+    --color-surface-2: #1d2939;
+    --color-ink: #eef3f9;
+    --color-muted: #a3b1c4;
+    --color-line: #273449;
+    --color-line-strong: #6b7d96;
+    --color-accent: #8fb9e6;
+    --color-accent-strong: #aacdf0;
+    --color-accent-soft: #1c3352;
+    --color-on-accent: #0c1320;
     --color-danger: #fb7185;
     --color-success: #34d399;
     --color-warning: #fbbf24;
