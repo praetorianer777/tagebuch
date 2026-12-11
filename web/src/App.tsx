@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { Link, NavLink, Navigate, Route, Routes } from 'react-router'
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { UNAUTHORIZED_EVENT, type User, api } from './api/client'
 import { useI18n } from './i18n'
@@ -10,6 +10,7 @@ import { Account } from './pages/Account'
 import { EntryPage } from './pages/EntryPage'
 import { Journal } from './pages/Journal'
 import { Login } from './pages/Login'
+import { People } from './pages/People'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
 
@@ -75,6 +76,9 @@ function Shell({ me }: { me: User }) {
     }
   }, [qc, me.id])
 
+  const location = useLocation()
+  const people = location.pathname === '/people'
+  const familyPeople = people && new URLSearchParams(location.search).get('scope') === 'family'
   const tab = ({ isActive }: { isActive: boolean }) =>
     `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-semibold text-stone-900 dark:text-white' : 'text-stone-500'}`
 
@@ -99,6 +103,7 @@ function Shell({ me }: { me: User }) {
           <Route path="/review" element={<Review />} />
           <Route path="/journal" element={<Journal scope="mine" />} />
           <Route path="/family" element={<Journal scope="family" />} />
+          <Route path="/people" element={<People />} />
           <Route path="/entry/:id" element={<EntryPage />} />
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -127,13 +132,13 @@ function Shell({ me }: { me: User }) {
             {t.app.review}
             {toReview > 0 && <span className="sr-only">{t.app.open(toReview)}</span>}
           </NavLink>
-          <NavLink to="/journal" className={tab}>
+          <NavLink to="/journal" className={({ isActive }) => tab({ isActive: isActive || (people && !familyPeople) })}>
             <span aria-hidden="true" className="text-xl">
               📖
             </span>
             {t.app.journal}
           </NavLink>
-          <NavLink to="/family" className={tab}>
+          <NavLink to="/family" className={({ isActive }) => tab({ isActive: isActive || familyPeople })}>
             <span aria-hidden="true" className="text-xl">
               👪
             </span>

@@ -218,8 +218,8 @@ func (s *Store) persons(ctx context.Context, ids []int64) (map[int64][]Person, e
 	return out, rows.Err()
 }
 
-// Filter narrows ListEntries; zero values do not filter, except that
-// either UserID or SharedOnly must be set.
+// Filter narrows ListEntries and Persons; zero values do not filter,
+// except that either UserID or SharedOnly must be set.
 type Filter struct {
 	// UserID lists that user's own entries.
 	UserID int64
@@ -229,11 +229,14 @@ type Filter struct {
 	Mood       string
 	Family     *bool
 	Query      string
-	Limit      int
+	// Person keeps entries mentioning someone with this name or mention,
+	// ignoring case.
+	Person string
+	Limit  int
 }
 
-// ListEntries returns matching entries, newest recording first.
-func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
+// where is the single place that decides which entries a filter may see.
+func (f Filter) where() (string, []any, error) {
 	var where []string
 	var args []any
 	switch {
@@ -244,7 +247,7 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		where = append(where, `e.user_id = ?`)
 		args = append(args, f.UserID)
 	default:
-		return nil, invalid("list needs a user or the shared entries")
+		return "", nil, invalid("list needs a user or the shared entries")
 	}
 	if len(f.Statuses) > 0 {
 		where = append(where, `e.status IN (?`+strings.Repeat(",?", len(f.Statuses)-1)+`)`)
@@ -266,11 +269,25 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 		args = append(args, like, like, like, like)
 	}
+	if p := strings.TrimSpace(f.Person); p != "" {
+		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE lower(name) = lower(?)
+			OR lower(mention) = lower(?))`)
+		args = append(args, p, p)
+	}
+	return strings.Join(where, ` AND `), args, nil
+}
+
+// ListEntries returns matching entries, newest recording first.
+func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
 	limit := f.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
-	query := `SELECT ` + entryCols + entryFrom + ` WHERE ` + strings.Join(where, ` AND `) +
+	query := `SELECT ` + entryCols + entryFrom + ` WHERE ` + where +
 		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit)
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -295,6 +312,48 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 		list[i].Persons = append(list[i].Persons, persons[list[i].ID]...)
 	}
 	return list, err
+}
+
+// PersonCount is someone mentioned in the entries of a filter.
+type PersonCount struct {
+	// Name is the name if one was given, otherwise the mention, spelled
+	// as in the latest entry.
+	Name     string `json:"name"`
+	Relation string `json:"relation"`
+	Count    int    `json:"count"`
+	// Latest is when the latest of those entries was recorded.
+	Latest string `json:"latest"`
+}
+
+// Persons lists the people mentioned in the entries matching the filter,
+// grouped by name (ignoring case) and relation, most frequent first.
+func (s *Store) Persons(ctx context.Context, f Filter) ([]PersonCount, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
+	// SQLite takes the bare column who from the row that holds max(), so
+	// a group shows the spelling of its latest entry.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT CASE WHEN p.name <> '' THEN p.name ELSE p.mention END AS who, p.relation, count(DISTINCT e.id),
+			max(e.recorded_at)
+		FROM entries e JOIN entry_persons p ON p.entry_id = e.id
+		WHERE `+where+`
+		GROUP BY lower(who), p.relation
+		ORDER BY count(DISTINCT e.id) DESC, lower(who), p.relation`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []PersonCount{}
+	for rows.Next() {
+		var p PersonCount
+		if err := rows.Scan(&p.Name, &p.Relation, &p.Count, &p.Latest); err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return list, rows.Err()
 }
 
 // NextWork returns the oldest entry of any user waiting for transcription

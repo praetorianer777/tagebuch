@@ -15,7 +15,8 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
 
 Several people: everyone has their own account and diary. Entries are private – admins do not see them either –
 and can be shared with the family one by one; confirmed shared entries of all accounts appear under “Family”.
-An admin creates the accounts in the app (⚙ top right).
+An admin creates the accounts in the app (⚙ top right). The “People” tab of the diary and family views lists
+everyone mentioned, with a link to all entries about them – say, every entry where great-grandma Gertrud appears.
 
 The interface is in English and German; the language can be switched on the login page and in the account
 settings. Under the hood everything is English – stored values, the classification prompt, the Markdown files –
