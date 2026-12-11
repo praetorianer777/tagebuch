@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
-import { type Scope, api } from '../api/client'
+import { api, type Scope } from '../api/client'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'

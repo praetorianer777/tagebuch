@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useDeferredValue } from 'react'
 import { useSearchParams } from 'react-router'
-import { type Scope, api } from '../api/client'
+import { api, type Scope } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
