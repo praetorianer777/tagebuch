@@ -60,6 +60,8 @@ export const de: Messages = {
   },
   app: {
     offline: 'Der Server ist nicht erreichbar. Aufnahmen bleiben auf dem Handy, bis er wieder da ist.',
+    offlineMode:
+      'Offline – Aufnahmen bleiben auf diesem Handy und werden hochgeladen, sobald der Server wieder da ist.',
     retry: 'Erneut versuchen',
     update: 'Neue Version verfügbar.',
     reload: 'Neu laden',

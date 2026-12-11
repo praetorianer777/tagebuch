@@ -2,8 +2,9 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
-import { api, UNAUTHORIZED_EVENT, type User } from './api/client'
+import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
 import { useI18n } from './i18n'
+import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
 import { flushPending } from './lib/uploads'
 import { Account } from './pages/Account'
@@ -17,16 +18,53 @@ import { Review } from './pages/Review'
 export function App() {
   const { t } = useI18n()
   const qc = useQueryClient()
-  const auth = useQuery({ queryKey: ['auth'], queryFn: api.authState, staleTime: Number.POSITIVE_INFINITY })
+  // No retries: without a network the app has to open at once, and the
+  // effect below tries again when the connection is back.
+  const auth = useQuery({
+    queryKey: ['auth'],
+    queryFn: api.authState,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
 
   useEffect(() => {
-    const onUnauthorized = () => qc.setQueryData(['auth'], { loggedIn: false })
+    const onUnauthorized = () => {
+      forgetUser()
+      qc.setQueryData(['auth'], { loggedIn: false })
+    }
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
   }, [qc])
 
+  useEffect(() => {
+    if (auth.data?.loggedIn && auth.data.user) rememberUser(auth.data.user)
+    else if (auth.data) forgetUser()
+  }, [auth.data])
+
+  const unauthorized = auth.error instanceof ApiError && auth.error.status === 401
+  useEffect(() => {
+    if (unauthorized) forgetUser()
+  }, [unauthorized])
+
+  const { isError, refetch } = auth
+  useEffect(() => {
+    if (!isError) return
+    const retry = () => void refetch()
+    window.addEventListener('online', retry)
+    const timer = setInterval(retry, 30000)
+    return () => {
+      window.removeEventListener('online', retry)
+      clearInterval(timer)
+    }
+  }, [isError, refetch])
+
   if (auth.isPending) return null
-  if (auth.isError) {
+  // A server behind a proxy that is down answers 502/503; that is offline
+  // too. Any other answer is the server speaking.
+  const unreachable = auth.isError && !unauthorized && (!(auth.error instanceof ApiError) || auth.error.status >= 500)
+  const me = auth.isError ? (unreachable ? rememberedUser() : null) : auth.data.loggedIn ? auth.data.user : undefined
+  if (unauthorized || (!auth.isError && !me)) return <Login />
+  if (!me) {
     return (
       <main className="mx-auto max-w-md p-6">
         <p role="alert">{t.app.offline}</p>
@@ -40,15 +78,14 @@ export function App() {
       </main>
     )
   }
-  if (!auth.data.loggedIn || !auth.data.user) return <Login />
   return (
-    <MeContext.Provider value={auth.data.user}>
-      <Shell me={auth.data.user} />
+    <MeContext.Provider value={me}>
+      <Shell me={me} offline={auth.isError} />
     </MeContext.Provider>
   )
 }
 
-function Shell({ me }: { me: User }) {
+function Shell({ me, offline }: { me: User; offline: boolean }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const status = useQuery({
@@ -64,9 +101,11 @@ function Shell({ me }: { me: User }) {
 
   useEffect(() => {
     const flush = () =>
-      void flushPending(me.id).then((r) => {
-        if (r.uploaded > 0) void qc.invalidateQueries()
-      })
+      void flushPending(me.id)
+        .then((r) => {
+          if (r.uploaded > 0) void qc.invalidateQueries()
+        })
+        .catch(() => undefined)
     flush()
     window.addEventListener('online', flush)
     const t = setInterval(flush, 60000)
@@ -84,6 +123,14 @@ function Shell({ me }: { me: User }) {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
+      {offline && (
+        <p
+          role="status"
+          className="bg-stone-200 px-4 py-2 text-sm text-stone-800 dark:bg-stone-800 dark:text-stone-200"
+        >
+          {t.app.offlineMode}
+        </p>
+      )}
       {needRefresh && (
         <div className="flex items-center justify-between gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-950">
           {t.app.update}
