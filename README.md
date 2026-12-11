@@ -35,6 +35,20 @@ Everything lives in the data directory:
 The mood values (`positive`, `negative`, `informative`) are the same as for stories in GoTree, so a later
 hand-over needs no conversion.
 
+## Backup
+
+- **Download my diary** (account page, everyone): a ZIP of your own entries – each recording with a Markdown
+  file (also for entries not confirmed yet) and `entries.json` with all fields. Entries others shared with you
+  are not included; they belong to their authors.
+- **Full backup** (account page, admins only): a ZIP with a consistent copy of `tagebuch.db` and the whole
+  `journal/` folder of all accounts, laid out like the data directory.
+- The same full backup from the command line, also while the server runs:
+  `docker compose exec tagebuch tagebuch backup /data/backup.zip` (outside Docker: `tagebuch backup file.zip`
+  with the same `TAGEBUCH_DATA_DIR`). Move the file out of `data/` afterwards.
+
+To restore a full backup: `docker compose stop tagebuch`, empty `data/` (including `tagebuch.db-wal` and
+`tagebuch.db-shm`), unpack the ZIP into it, `sudo chown -R 1000 data`, then `docker compose start tagebuch`.
+
 ## Running it
 
 With the published image (`ghcr.io/praetorianer777/tagebuch`, amd64 and arm64): put `docker-compose.yml` and

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -8,12 +9,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -87,7 +90,7 @@ func newEnv(t *testing.T) *env {
 		services.LLMURL: llm.URL, services.LLMModel: "qwen", services.LLMKey: "geheim",
 	}}
 	s := &Server{
-		Store: st, Archive: arch, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		Store: st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
 		Frontend: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}
 	srv := httptest.NewServer(s.Handler())
@@ -438,5 +441,129 @@ func TestResetPassword(t *testing.T) {
 	e.login("admin", password)
 	if _, err := e.store.ResetPassword(context.Background(), "nobody"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("unknown account: %v", err)
+	}
+}
+
+func (c *client) zip(path string) map[string][]byte {
+	c.e.t.Helper()
+	res, err := c.http.Get(c.e.srv.URL + path)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment") {
+		c.e.t.Fatalf("GET %s: %d %v %s", path, res.StatusCode, res.Header, b)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			c.e.t.Fatal(err)
+		}
+		files[f.Name], _ = io.ReadAll(rc)
+		rc.Close()
+	}
+	return files
+}
+
+func TestExportOnlyOwnEntries(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+	var shared store.Entry
+	o.upload("o-1", webm, http.StatusCreated, &shared)
+	var mine store.Entry
+	admin.upload("a-1", webm, http.StatusCreated, &mine)
+	e.work()
+	path := fmt.Sprintf("/api/entries/%d", shared.ID)
+	o.call("GET", path, nil, http.StatusOK, &shared)
+	o.call("PUT", path, store.EntryInput{Title: "Omas Geheimnis", Text: shared.Text, Mood: shared.Mood, Shared: true,
+		Persons: shared.Persons}, http.StatusOK, nil)
+	o.call("POST", path+"/confirm", nil, http.StatusOK, nil)
+	var family []store.Entry
+	admin.call("GET", "/api/entries?scope=family", nil, http.StatusOK, &family)
+	if len(family) != 1 {
+		t.Fatalf("shared entry not visible to admin: %+v", family)
+	}
+
+	e.client().call("GET", "/api/export", nil, http.StatusUnauthorized, nil)
+	files := admin.zip("/api/export")
+	var list []struct {
+		ID       int64  `json:"id"`
+		Status   string `json:"status"`
+		Audio    string `json:"audio"`
+		Markdown string `json:"markdown"`
+	}
+	if err := json.Unmarshal(files["entries.json"], &list); err != nil {
+		t.Fatalf("entries.json: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != mine.ID || list[0].Status != store.StatusReview {
+		t.Fatalf("export lists %+v, want only entry %d", list, mine.ID)
+	}
+	if !bytes.Equal(files[list[0].Audio], webm) {
+		t.Fatalf("recording %q missing or different", list[0].Audio)
+	}
+	if !strings.Contains(string(files[list[0].Markdown]), "Fotoalbum") {
+		t.Fatalf("markdown %q: %s", list[0].Markdown, files[list[0].Markdown])
+	}
+	if len(files) != 3 {
+		t.Fatalf("export has %d files, want 3", len(files))
+	}
+	for name, b := range files {
+		if strings.Contains(string(b), "Omas Geheimnis") || strings.Contains(name, "oma") {
+			t.Fatalf("oma's entry leaked into the admin's export: %s", name)
+		}
+	}
+
+	files = o.zip("/api/export")
+	if err := json.Unmarshal(files["entries.json"], &list); err != nil || len(list) != 1 || list[0].ID != shared.ID {
+		t.Fatalf("oma's export: %+v %v", list, err)
+	}
+}
+
+func TestBackup(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", Password: "kuchen123"}, http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+	o.call("GET", "/api/backup", nil, http.StatusForbidden, nil)
+	e.client().call("GET", "/api/backup", nil, http.StatusUnauthorized, nil)
+	o.upload("o-1", webm, http.StatusCreated, nil)
+
+	files := admin.zip("/api/backup")
+	recordings := 0
+	for name, b := range files {
+		if strings.HasPrefix(name, "journal/oma/") && bytes.Equal(b, webm) {
+			recordings++
+		}
+	}
+	if recordings != 1 {
+		t.Fatalf("backup has %d recordings of oma, want 1: %v", recordings, slices.Collect(maps.Keys(files)))
+	}
+	dbFile := filepath.Join(t.TempDir(), "restored.db")
+	if err := os.WriteFile(dbFile, files["tagebuch.db"], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.OpenExisting(context.Background(), dbFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	var users int
+	if err := conn.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil || users != 2 {
+		t.Fatalf("users in backup: %d, %v", users, err)
+	}
+	if _, err := db.OpenExisting(context.Background(), filepath.Join(t.TempDir(), "missing.db")); err == nil {
+		t.Fatal("OpenExisting created a missing database")
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(e.root), ".backup-*")); len(left) != 0 {
+		t.Fatalf("snapshot left behind: %v", left)
 	}
 }

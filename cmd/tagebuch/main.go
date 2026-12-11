@@ -15,6 +15,7 @@ import (
 
 	"github.com/praetorianer777/tagebuch/internal/api"
 	"github.com/praetorianer777/tagebuch/internal/archive"
+	"github.com/praetorianer777/tagebuch/internal/backup"
 	"github.com/praetorianer777/tagebuch/internal/config"
 	"github.com/praetorianer777/tagebuch/internal/db"
 	"github.com/praetorianer777/tagebuch/internal/services"
@@ -29,6 +30,7 @@ var version = "dev"
 const usage = `Usage:
   tagebuch                            run the server
   tagebuch reset-password <username>  give an account a new random password
+  tagebuch backup <file.zip>          write database and recordings to a new ZIP file
   tagebuch version                    print the version
 
 Settings come from TAGEBUCH_* environment variables, see README.md.
@@ -42,6 +44,8 @@ func main() {
 		err = run(log)
 	case args[0] == "reset-password" && len(args) == 2:
 		err = resetPassword(args[1])
+	case args[0] == "backup" && len(args) == 2:
+		err = runBackup(args[1])
 	case args[0] == "version" && len(args) == 1:
 		fmt.Println(version)
 	default:
@@ -124,6 +128,7 @@ func run(log *slog.Logger) error {
 		Handler: (&api.Server{
 			Store:     st,
 			Archive:   arch,
+			DataDir:   cfg.DataDir,
 			Services:  svc,
 			MaxUpload: int64(cfg.MaxUploadMB) << 20,
 			Frontend:  web.Dist(),
@@ -164,5 +169,35 @@ func bootstrapAdmin(ctx context.Context, st *store.Store, cfg config.Config, log
 		return fmt.Errorf("create first admin: %w", err)
 	}
 	log.Info("created first admin account", "user", cfg.AdminUser)
+	return nil
+}
+
+// runBackup writes the same ZIP as the admin download in the app. It opens
+// the database next to a running server; SQLite's WAL mode lets both work.
+func runBackup(target string) error {
+	cfg, err := config.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	conn, err := db.OpenExisting(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	err = backup.Write(ctx, f, store.New(conn), cfg.JournalDir(), cfg.DataDir)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(target)
+		return fmt.Errorf("backup: %w", err)
+	}
 	return nil
 }
