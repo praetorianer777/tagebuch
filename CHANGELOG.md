@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
+### Added
+
+- `tagebuch reset-password <username>` gives an account a new random password from the server's command line,
+  for an admin who is locked out (`docker compose exec tagebuch tagebuch reset-password <username>`).
+- `tagebuch version` prints the version.
+
 ### Added
 
 - Admins can change the transcription and language model services in the app (⚙ → Services): address, model,

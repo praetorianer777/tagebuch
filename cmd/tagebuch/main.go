@@ -26,12 +26,60 @@ import (
 // version is set at build time from the release tag.
 var version = "dev"
 
+const usage = `Usage:
+  tagebuch                            run the server
+  tagebuch reset-password <username>  give an account a new random password
+  tagebuch version                    print the version
+
+Settings come from TAGEBUCH_* environment variables, see README.md.
+`
+
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log); err != nil {
+	var err error
+	switch args := os.Args[1:]; {
+	case len(args) == 0:
+		err = run(log)
+	case args[0] == "reset-password" && len(args) == 2:
+		err = resetPassword(args[1])
+	case args[0] == "version" && len(args) == 1:
+		fmt.Println(version)
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+// resetPassword is the way back in for an admin who forgot their password;
+// it needs access to the server, which is what makes it safe.
+func resetPassword(username string) error {
+	cfg, err := config.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(cfg.DBPath()); err != nil {
+		return fmt.Errorf("no database at %s: %w", cfg.DBPath(), err)
+	}
+	ctx := context.Background()
+	conn, err := db.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	password, err := store.New(conn).ResetPassword(ctx, username)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("there is no account %q", username)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("New password for %s: %s\nAll devices of this account are logged out. Change the password in the app (⚙).\n",
+		username, password)
+	return nil
 }
 
 func run(log *slog.Logger) error {

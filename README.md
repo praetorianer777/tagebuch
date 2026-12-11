@@ -51,6 +51,15 @@ On the first start speaches and Ollama download their models (several GB togethe
 `docker compose up -d --build` in the repository (with `COMPOSE_PROFILES=stt,llm` in `.env`); there,
 `docker compose exec ollama ollama pull qwen3.5:4b` fetches the language model.
 
+Passwords are changed in the app (⚙); admins can set a new one for any account there. If the only admin is
+locked out:
+
+```bash
+docker compose exec tagebuch tagebuch reset-password <username>
+```
+
+prints a new random password for that account and logs out all its devices.
+
 Phones only allow the microphone on HTTPS pages: put a reverse proxy with a certificate in front, which sets
 `X-Forwarded-Proto: https`. Then open the page in the phone's browser and “Add to Home Screen”.
 

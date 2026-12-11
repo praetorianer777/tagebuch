@@ -328,3 +328,38 @@ func (s *Store) UserForSession(ctx context.Context, token string) (User, error) 
 	}
 	return s.User(ctx, id)
 }
+
+// ResetPassword gives the account a new random password, ends all its
+// logins and returns the password. It is for an admin who can no longer
+// log in, so it works without the old password.
+func (s *Store) ResetPassword(ctx context.Context, username string) (string, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM users WHERE username = ?`, strings.TrimSpace(username)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	password := base64.RawURLEncoding.EncodeToString(b)
+	hash, err := hashPassword(password)
+	if err != nil {
+		return "", err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return "", err
+	}
+	return password, tx.Commit()
+}
