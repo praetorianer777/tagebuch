@@ -73,6 +73,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/settings", s.listSettings)
 				r.Put("/settings", s.updateSettings)
 				r.Post("/settings/test/{service}", s.testSettings)
+				r.Get("/settings/model", s.modelStatus)
+				r.Post("/settings/pull", s.pullModel)
 				r.Get("/backup", s.backup)
 			})
 		})

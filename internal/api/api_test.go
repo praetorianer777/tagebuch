@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -720,4 +721,124 @@ func TestBackup(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(e.root), ".backup-*")); len(left) != 0 {
 		t.Fatalf("snapshot left behind: %v", left)
 	}
+}
+
+// fakeOllama knows the models in have and can pull "qwen"; any other pull
+// fails the way Ollama does for an unknown model.
+func fakeOllama(t *testing.T) *httptest.Server {
+	t.Helper()
+	var mu sync.Mutex
+	have := []string{"llama3:latest"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/tags":
+			models := []map[string]string{}
+			for _, m := range have {
+				models = append(models, map[string]string{"name": m, "model": m})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"models": models})
+		case "/api/pull":
+			var req struct {
+				Model string `json:"model"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			_, _ = fmt.Fprintln(w, `{"status":"pulling manifest"}`)
+			if req.Model != "qwen" {
+				_, _ = fmt.Fprintln(w, `{"error":"pull model manifest: file does not exist"}`)
+				return
+			}
+			_, _ = fmt.Fprintln(w, `{"status":"pulling abc","digest":"sha256:abc","total":200,"completed":50}`)
+			_, _ = fmt.Fprintln(w, `{"status":"pulling abc","digest":"sha256:abc","total":200,"completed":200}`)
+			_, _ = fmt.Fprintln(w, `{"status":"success"}`)
+			have = append(have, "qwen:latest")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (c *client) pull(want int) []pullLine {
+	c.e.t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, c.e.srv.URL+"/api/settings/pull", nil)
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != want {
+		b, _ := io.ReadAll(res.Body)
+		c.e.t.Fatalf("pull: status %d, want %d: %s", res.StatusCode, want, b)
+	}
+	if want != http.StatusOK {
+		return nil
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "application/x-ndjson" {
+		c.e.t.Fatalf("pull: content type %q", ct)
+	}
+	var lines []pullLine
+	dec := json.NewDecoder(res.Body)
+	for dec.More() {
+		var l pullLine
+		if err := dec.Decode(&l); err != nil {
+			c.e.t.Fatal(err)
+		}
+		lines = append(lines, l)
+	}
+	return lines
+}
+
+func TestModelPull(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "ben", Password: "lang genug"}, http.StatusCreated, nil)
+	ben := e.login("ben", "lang genug")
+	ben.call("GET", "/api/settings/model", nil, http.StatusForbidden, nil)
+	ben.pull(http.StatusForbidden)
+
+	ollama := fakeOllama(t)
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMURL: &ollama.URL}, http.StatusOK, nil)
+	var st services.ModelStatus
+	admin.call("GET", "/api/settings/model", nil, http.StatusOK, &st)
+	if st.Present || st.Model != "qwen" || st.Error != "" {
+		t.Fatalf("before pull: %+v", st)
+	}
+
+	lines := admin.pull(http.StatusOK)
+	last := lines[len(lines)-1]
+	if len(lines) != 4 || lines[1].Completed != 50 || lines[1].Total != 200 || !last.Done || last.Error != "" ||
+		last.Status != "success" {
+		t.Fatalf("pull lines: %+v", lines)
+	}
+	admin.call("GET", "/api/settings/model", nil, http.StatusOK, &st)
+	if !st.Present || st.Pulling {
+		t.Fatalf("after pull: %+v", st)
+	}
+
+	missing := "nope"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMModel: &missing}, http.StatusOK, nil)
+	lines = admin.pull(http.StatusOK)
+	last = lines[len(lines)-1]
+	if !last.Done || !strings.Contains(last.Error, "file does not exist") {
+		t.Fatalf("failed pull: %+v", lines)
+	}
+
+	closed := "http://127.0.0.1:1"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMURL: &closed}, http.StatusOK, nil)
+	admin.call("GET", "/api/settings/model", nil, http.StatusOK, &st)
+	if st.Present || st.Error == "" {
+		t.Fatalf("unreachable: %+v", st)
+	}
+	lines = admin.pull(http.StatusOK)
+	if len(lines) != 1 || !lines[0].Done || lines[0].Error == "" {
+		t.Fatalf("unreachable pull: %+v", lines)
+	}
+
+	openai := "openai"
+	admin.call("PUT", "/api/settings", map[string]*string{services.LLMAPI: &openai}, http.StatusOK, nil)
+	admin.call("GET", "/api/settings/model", nil, http.StatusBadRequest, nil)
+	admin.pull(http.StatusBadRequest)
 }

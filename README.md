@@ -94,7 +94,8 @@ Then open the page in the phone's browser and “Add to Home Screen”.
 **Your own services instead of the bundled ones:** set the address in `.env` and remove the service from
 `COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Services) and
 test the connection there; those settings win over `.env`, an empty field goes back to the `.env` value.
-API keys are never shown again once saved.
+API keys are never shown again once saved. With Ollama, the page also shows whether the model is on the server and
+can download it there, so `ollama pull` is not needed.
 
 - Transcription: any service with an OpenAI-compatible `/v1/audio/transcriptions` – your own speaches or
   whisper.cpp server, or OpenAI itself:
