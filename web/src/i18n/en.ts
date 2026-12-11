@@ -166,6 +166,13 @@ export const en = {
     no: 'No',
     deleteAccount: 'Delete account',
   },
+  backup: {
+    title: 'Backup',
+    exportHint: 'All your entries as a ZIP: recordings, Markdown files and entries.json.',
+    export: 'Download my diary',
+    fullHint: 'Database and recordings of all accounts, for restoring the whole server.',
+    full: 'Full backup',
+  },
   settings: {
     heading: 'Services',
     hint: 'Where recordings are transcribed and classified. Empty fields use the value from the server environment, shown greyed out. Changes apply to the next entry.',

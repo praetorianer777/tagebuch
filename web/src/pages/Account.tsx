@@ -31,6 +31,7 @@ export function Account() {
       </div>
       <LanguageSelect />
       <ChangePassword />
+      <Backup />
       {me.isAdmin && <Users />}
       {me.isAdmin && <ServiceSettings />}
       <button type="button" className="underline" onClick={() => logout.mutate()}>
@@ -95,6 +96,28 @@ function ChangePassword() {
         {t.account.change}
       </button>
     </form>
+  )
+}
+
+function Backup() {
+  const { t } = useI18n()
+  const me = useMe()
+  return (
+    <div className="space-y-3">
+      <h2 className="text-lg font-semibold">{t.backup.title}</h2>
+      <p className="text-sm text-stone-600 dark:text-stone-400">{t.backup.exportHint}</p>
+      <a href="/api/export" download className={`inline-block ${button}`}>
+        {t.backup.export}
+      </a>
+      {me.isAdmin && (
+        <>
+          <p className="text-sm text-stone-600 dark:text-stone-400">{t.backup.fullHint}</p>
+          <a href="/api/backup" download className={`inline-block ${button}`}>
+            {t.backup.full}
+          </a>
+        </>
+      )}
+    </div>
   )
 }
 
