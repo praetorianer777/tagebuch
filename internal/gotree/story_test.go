@@ -1,0 +1,175 @@
+package gotree
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/praetorianer777/tagebuch/internal/kin"
+	"github.com/praetorianer777/tagebuch/internal/store"
+)
+
+func confirmed() store.Entry {
+	at := "2026-12-11T09:30:00Z"
+	return store.Entry{
+		ID:          42,
+		UserID:      1,
+		Status:      store.StatusConfirmed,
+		ConfirmedAt: &at,
+		RecordedAt:  "2026-12-10T23:30:00Z",
+		Title:       "  Visit  to Uroma ",
+		Text:        "We visited Uroma Gertrud.\n\nShe told us about the war.",
+		Transcript:  "we visited uroma gertrud she told us about the war",
+		Mood:        "positive",
+		Family:      true,
+		Shared:      true,
+		Persons: []store.Person{
+			{Mention: "Uroma Gertrud", Name: "Gertrud", Relation: "great-grandmother"},
+			{Mention: "Opa", Name: "", Relation: "grandfather"},
+			{Mention: "Lena", Name: "Lena", Relation: kin.Unknown},
+			{Mention: "unser Hund Bello", Name: "Bello", Relation: "pet"},
+			{Mention: "die Kleine", Name: "", Relation: kin.Unknown},
+			{Mention: "Gertrud", Name: "Gertrud", Relation: "great-grandmother"},
+		},
+	}
+}
+
+func TestFromEntry(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skip("no time zone data:", err)
+	}
+	got, err := FromEntry(confirmed(), Mapping{
+		Source:   "home",
+		Location: berlin,
+		AuthorID: 7,
+		Persons: map[Mention]int64{
+			{Name: "Gertrud", Relation: "great-grandmother"}: 3,
+			{Name: "Lena", Relation: kin.Unknown}:            9,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := int64(7)
+	want := Story{
+		ExternalID: "tagebuch:home:42",
+		Title:      "Visit to Uroma",
+		Text:       "We visited Uroma Gertrud.\n\nShe told us about the war.",
+		Date:       "11 DEC 2026",
+		Kind:       KindDiary,
+		Mood:       "positive",
+		Privacy:    PrivacyFamily,
+		AuthorID:   &author,
+		Links:      []Link{{"person", 3}, {"person", 9}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestFromEntryJSON(t *testing.T) {
+	s, err := FromEntry(confirmed(), Mapping{Source: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"externalId":"tagebuch:home:42","title":"Visit to Uroma",` +
+		`"text":"We visited Uroma Gertrud.\n\nShe told us about the war.","date":"10 DEC 2026",` +
+		`"kind":"diary","mood":"positive","privacy":"family","authorId":null,"links":[]}`
+	if string(b) != want {
+		t.Errorf("got  %s\nwant %s", b, want)
+	}
+}
+
+func TestFromEntryPrivacyAndMood(t *testing.T) {
+	e := confirmed()
+	e.Shared = false
+	e.Mood = "angry"
+	s, err := FromEntry(e, Mapping{Source: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Privacy != PrivacyPrivate || s.Mood != "" {
+		t.Errorf("privacy %q mood %q", s.Privacy, s.Mood)
+	}
+}
+
+func TestFromEntryTitle(t *testing.T) {
+	e := confirmed()
+	e.Title = ""
+	e.Text = strings.Repeat("word ", 40)
+	s, err := FromEntry(e, Mapping{Source: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(s.Title)); n > 80 || !strings.HasSuffix(s.Title, "word…") {
+		t.Errorf("title %q (%d runes)", s.Title, n)
+	}
+
+	e.Title = strings.Repeat("ä", 250)
+	if s, _ = FromEntry(e, Mapping{Source: "home"}); len([]rune(s.Title)) != maxTitle {
+		t.Errorf("long title clipped to %d runes", len([]rune(s.Title)))
+	}
+
+	e.Title, e.Text = " ", ""
+	if _, err := FromEntry(e, Mapping{Source: "home"}); err == nil {
+		t.Error("an entry without title and text was accepted")
+	}
+}
+
+func TestFromEntryRefuses(t *testing.T) {
+	cases := map[string]func(*store.Entry){
+		"in review":  func(e *store.Entry) { e.Status = store.StatusReview },
+		"not family": func(e *store.Entry) { e.Family = false },
+	}
+	for name, change := range cases {
+		e := confirmed()
+		change(&e)
+		if _, err := FromEntry(e, Mapping{Source: "home"}); !errors.Is(err, ErrNotEligible) {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
+	if _, err := FromEntry(confirmed(), Mapping{}); err == nil {
+		t.Error("no source accepted")
+	}
+	e := confirmed()
+	e.RecordedAt = "yesterday"
+	if _, err := FromEntry(e, Mapping{Source: "home"}); err == nil {
+		t.Error("bad recording time accepted")
+	}
+	e = confirmed()
+	e.Text = strings.Repeat("x", maxText+1)
+	if _, err := FromEntry(e, Mapping{Source: "home"}); err == nil {
+		t.Error("over-long text accepted")
+	}
+}
+
+func TestMentions(t *testing.T) {
+	want := []Mention{
+		{"Gertrud", "great-grandmother"},
+		{"", "grandfather"},
+		{"Lena", kin.Unknown},
+	}
+	if got := Mentions(confirmed()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestRecordingFromEntry(t *testing.T) {
+	e := confirmed()
+	s, err := FromEntry(e, Mapping{Source: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Recording{Title: s.Title, Date: s.Date, Transcript: e.Transcript}
+	if got := RecordingFromEntry(e, s); got != want {
+		t.Errorf("got %+v", got)
+	}
+}
