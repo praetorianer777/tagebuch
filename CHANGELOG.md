@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
 ### Added
 
 - `tagebuch reset-password <username>` gives an account a new random password from the server's command line,
