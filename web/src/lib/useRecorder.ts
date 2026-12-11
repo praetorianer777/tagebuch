@@ -6,13 +6,13 @@ export interface Recording {
   duration: number
 }
 
-// Opus in WebM where available (Chrome, Firefox, Android); Safari on iOS
-// only records MP4/AAC.
+// Opus in WebM where available (Chrome, Firefox, Android, Safari 18.4+);
+// older Safari only records MP4/AAC.
 const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
 
-function pickMime() {
+export function pickMime(isTypeSupported = (m: string) => MediaRecorder.isTypeSupported(m)) {
   if (typeof MediaRecorder === 'undefined') return undefined
-  return candidates.find((m) => MediaRecorder.isTypeSupported(m))
+  return candidates.find((m) => isTypeSupported(m))
 }
 
 export type RecorderState = 'idle' | 'recording' | 'paused'
@@ -21,7 +21,7 @@ export function useRecorder(onDone: (r: Recording) => void) {
   const [state, setState] = useState<RecorderState>('idle')
   const [elapsed, setElapsed] = useState(0)
   const [level, setLevel] = useState(0)
-  const [error, setError] = useState<'insecure' | 'denied' | null>(null)
+  const [error, setError] = useState<'insecure' | 'denied' | 'unsupported' | null>(null)
   const rec = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
   const started = useRef<Date>(new Date())
@@ -45,6 +45,10 @@ export function useRecorder(onDone: (r: Recording) => void) {
       setError('insecure')
       return
     }
+    if (typeof MediaRecorder === 'undefined') {
+      setError('unsupported')
+      return
+    }
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -59,7 +63,15 @@ export function useRecorder(onDone: (r: Recording) => void) {
       return
     }
     const mimeType = pickMime()
-    const mr = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : undefined)
+    let mr: MediaRecorder
+    try {
+      mr = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48000 } : undefined)
+    } catch {
+      // Otherwise the microphone would stay on with nothing recording.
+      for (const t of stream.getTracks()) t.stop()
+      setError('unsupported')
+      return
+    }
     chunks.current = []
     mr.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.current.push(e.data)
@@ -77,6 +89,10 @@ export function useRecorder(onDone: (r: Recording) => void) {
     }
 
     const ctx = new AudioContext()
+    // Safari may create the context suspended because it is not made
+    // directly in the tap handler but after the permission prompt; the level
+    // meter would then stay flat although the recording runs.
+    if (ctx.state === 'suspended') void ctx.resume()
     const analyser = ctx.createAnalyser()
     analyser.fftSize = 512
     ctx.createMediaStreamSource(stream).connect(analyser)

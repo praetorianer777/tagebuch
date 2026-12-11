@@ -89,6 +89,7 @@ export const en = {
     upload: 'or upload an existing recording',
     insecure: 'This browser cannot record. The app has to be opened via HTTPS.',
     denied: 'No access to the microphone. Please allow it in the browser settings.',
+    unsupported: 'This browser cannot record audio. Please use a current Safari, Chrome or Firefox.',
   },
   review: {
     heading: 'Review',
