@@ -112,6 +112,9 @@ func run(log *slog.Logger) error {
 	}
 
 	arch := archive.Archive{Root: cfg.JournalDir()}
+	if err := arch.UpgradeMarkdown(ctx, st, log); err != nil {
+		return fmt.Errorf("upgrade markdown files: %w", err)
+	}
 	// Generous timeouts: on a CPU-only server a long recording can take
 	// many minutes to transcribe.
 	client := &http.Client{Timeout: time.Hour}

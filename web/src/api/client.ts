@@ -86,13 +86,24 @@ export interface EntryInput {
   persons: Person[]
 }
 
+export type ErrorParams = Record<string, string | number>
+
+/** A failed request; message is the server's English text, code identifies the error for translation. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code = '',
+    readonly params: ErrorParams = {},
   ) {
     super(message)
   }
+}
+
+interface ErrorBody {
+  error?: string
+  code?: string
+  params?: ErrorParams
 }
 
 /** Fired when the server says the session is gone, so the app shows the login. */
@@ -112,7 +123,8 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
     if (res.status === 401 && !path.startsWith('/api/auth/')) {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     }
-    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText)
+    const body = data as ErrorBody
+    throw new ApiError(res.status, body.error ?? res.statusText, body.code, body.params)
   }
   return data as T
 }

@@ -28,7 +28,7 @@ func (s *Server) cookie(r *http.Request, value string, maxAge int) *http.Cookie 
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+		writeError(w, http.StatusBadRequest, "invalid_json", "invalid JSON")
 		return false
 	}
 	return true
@@ -49,7 +49,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.loginMu.Lock()
 		time.Sleep(time.Second)
 		s.loginMu.Unlock()
-		writeError(w, http.StatusUnauthorized, "wrong username or password")
+		writeError(w, http.StatusUnauthorized, "wrong_credentials", "wrong username or password")
 		return
 	}
 	if err != nil {
@@ -128,7 +128,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == userFrom(r).ID {
-		writeError(w, http.StatusConflict, "you cannot delete your own account")
+		writeError(w, http.StatusConflict, "delete_self", "you cannot delete your own account")
 		return
 	}
 	entries, err := s.Store.DeleteUser(r.Context(), id)

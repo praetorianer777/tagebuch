@@ -97,32 +97,37 @@ func (m *Manager) List(ctx context.Context) ([]Setting, error) {
 func (m *Manager) Update(ctx context.Context, changes map[string]*string) error {
 	for name, v := range changes {
 		if !slices.Contains(Names, name) {
-			return fmt.Errorf("%w: unknown setting %q", store.ErrInvalid, name)
+			return store.NewError(store.ErrInvalid, "unknown_setting", fmt.Sprintf("unknown setting %q", name),
+				map[string]any{"name": name})
 		}
 		if v == nil {
 			continue
 		}
 		if err := validate(name, *v); err != nil {
-			return fmt.Errorf("%w: %s: %v", store.ErrInvalid, name, err)
+			return err
 		}
 	}
 	return m.Store.SaveSettings(ctx, changes)
 }
 
 func validate(name, v string) error {
+	params := map[string]any{"name": name, "value": v}
 	switch name {
 	case STTURL, LLMURL:
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("want an http(s) URL, got %q", v)
+			return store.NewError(store.ErrInvalid, "setting_url",
+				fmt.Sprintf("%s: want an http(s) URL, got %q", name, v), params)
 		}
 	case STTModel, LLMModel:
 		if v == "" {
-			return fmt.Errorf("must not be empty")
+			return store.NewError(store.ErrInvalid, "setting_empty", name+": must not be empty", params)
 		}
 	case LLMAPI:
 		if v != ai.APIOllama && v != ai.APIOpenAI {
-			return fmt.Errorf("want %s or %s, got %q", ai.APIOllama, ai.APIOpenAI, v)
+			params["options"] = ai.APIOllama + ", " + ai.APIOpenAI
+			return store.NewError(store.ErrInvalid, "setting_choice",
+				fmt.Sprintf("%s: want %s or %s, got %q", name, ai.APIOllama, ai.APIOpenAI, v), params)
 		}
 	}
 	return nil
@@ -186,7 +191,8 @@ func (m *Manager) Test(ctx context.Context, target string) (TestResult, error) {
 		r, err = m.Classify(ctx, "Today my sister Anna visited me and we baked a cake together.")
 		detail = fmt.Sprintf("%s · %s", r.Title, r.Mood)
 	default:
-		return TestResult{}, fmt.Errorf("%w: unknown service %q", store.ErrInvalid, target)
+		return TestResult{}, store.NewError(store.ErrInvalid, "unknown_service",
+			fmt.Sprintf("unknown service %q", target), map[string]any{"service": target})
 	}
 	res := TestResult{OK: err == nil, Detail: detail, Seconds: time.Since(start).Seconds()}
 	if err != nil {
