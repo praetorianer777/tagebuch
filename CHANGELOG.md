@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 
 - The app remembers who is who: when you confirm an entry, the relation and name you chose for each person are
