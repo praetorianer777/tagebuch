@@ -169,7 +169,38 @@ func TestRecordingFromEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Recording{Title: s.Title, Date: s.Date, Transcript: e.Transcript}
-	if got := RecordingFromEntry(e, s); got != want {
+	if got := RecordingFromEntry(e, s, nil); got != want {
 		t.Errorf("got %+v", got)
+	}
+
+	e.Kind, e.Period = "memory", "ABT 1940"
+	if s, err = FromEntry(e, Mapping{Source: "home"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := RecordingFromEntry(e, s, nil); got.Date != "10 DEC 2026" {
+		t.Errorf("recording of a memory dated %q, want the recording day", got.Date)
+	}
+}
+
+func TestFromEntryMemory(t *testing.T) {
+	e := confirmed()
+	e.Kind, e.Period = "memory", "BET 1960 AND 1969"
+	e.Places = []string{"Breslau"}
+	s, err := FromEntry(e, Mapping{Source: "home"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Kind != KindMemory || s.Date != "BET 1960 AND 1969" {
+		t.Errorf("kind %q date %q", s.Kind, s.Date)
+	}
+
+	e.Period = ""
+	if s, _ = FromEntry(e, Mapping{Source: "home"}); s.Kind != KindMemory || s.Date != "" {
+		t.Errorf("memory without period: kind %q date %q", s.Kind, s.Date)
+	}
+
+	e.Kind, e.Period = "diary", ""
+	if s, _ = FromEntry(e, Mapping{Source: "home"}); s.Kind != KindDiary || s.Date != "10 DEC 2026" {
+		t.Errorf("diary: kind %q date %q", s.Kind, s.Date)
 	}
 }
