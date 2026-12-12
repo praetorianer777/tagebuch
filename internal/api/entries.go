@@ -211,6 +211,12 @@ func (s *Server) updateEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in store.EntryInput
+	// A web app cached from before kind, period, places and topics existed
+	// leaves them out; decoding over the stored values keeps them instead
+	// of turning a memory into a diary entry and dropping its places.
+	if old, err := s.Store.Entry(r.Context(), id); err == nil && old.UserID == userFrom(r).ID {
+		in.Kind, in.Period, in.Places, in.Topics = old.Kind, old.Period, old.Places, old.Topics
+	}
 	if !decode(w, r, &in) {
 		return
 	}
