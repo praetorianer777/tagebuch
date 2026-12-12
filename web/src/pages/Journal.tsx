@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
-import { moods } from '../lib/labels'
+import { moods, topics } from '../lib/labels'
 import { chip, field, hint, pageTitle } from '../lib/ui'
 
 export function Journal({ scope }: { scope: Scope }) {
@@ -17,6 +17,9 @@ export function Journal({ scope }: { scope: Scope }) {
   const mood = params.get('mood') ?? ''
   const family = params.get('family') ?? ''
   const person = params.get('person') ?? ''
+  const place = params.get('place') ?? ''
+  const kind = params.get('kind') ?? ''
+  const topic = params.get('topic') ?? ''
   const query = useDeferredValue(q)
 
   const set = (key: string, value: string) =>
@@ -34,6 +37,9 @@ export function Journal({ scope }: { scope: Scope }) {
   if (mood) filter.mood = mood
   if (family) filter.family = family
   if (person) filter.person = person
+  if (place) filter.place = place
+  if (kind) filter.kind = kind
+  if (topic) filter.topic = topic
   const list = useQuery({
     queryKey: ['entries', 'journal', filter],
     queryFn: ({ signal }) => api.entries(filter, signal),
@@ -53,24 +59,41 @@ export function Journal({ scope }: { scope: Scope }) {
         onChange={(e) => set('q', e.target.value)}
         className={field}
       />
-      <div className="flex flex-wrap gap-2">
-        {person && (
-          <button
-            type="button"
-            aria-label={t.people.removeFilter(person)}
-            className={chip(true)}
-            onClick={() => set('person', '')}
-          >
-            {t.people.filter(person)}
-            <Icon name="close" size={18} />
-          </button>
-        )}
+      {(person || place) && (
+        <div className="flex flex-wrap gap-2">
+          {person && (
+            <button
+              type="button"
+              aria-label={t.people.removeFilter(person)}
+              className={chip(true)}
+              onClick={() => set('person', '')}
+            >
+              {t.people.filter(person)}
+              <Icon name="close" size={18} />
+            </button>
+          )}
+          {place && (
+            <button
+              type="button"
+              aria-label={t.people.removeFilter(place)}
+              className={chip(true)}
+              onClick={() => set('place', '')}
+            >
+              {t.journal.placeFilter(place)}
+              <Icon name="close" size={18} />
+            </button>
+          )}
+        </div>
+      )}
+      {/* One scrollable row, so the filters take a single line on a phone. */}
+      <fieldset className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1">
+        <legend className="sr-only">{t.journal.filters}</legend>
         {moods.map((m) => (
           <button
             key={m.value}
             type="button"
             aria-pressed={mood === m.value}
-            className={chip(mood === m.value)}
+            className={`${chip(mood === m.value)} shrink-0`}
             onClick={() => set('mood', mood === m.value ? '' : m.value)}
           >
             {t.moods[m.value]}
@@ -79,16 +102,48 @@ export function Journal({ scope }: { scope: Scope }) {
         <button
           type="button"
           aria-pressed={family === 'true'}
-          className={chip(family === 'true')}
+          className={`${chip(family === 'true')} shrink-0`}
           onClick={() => set('family', family === 'true' ? '' : 'true')}
         >
           {t.journal.familyFilter}
         </button>
-      </div>
+        <button
+          type="button"
+          aria-pressed={kind === 'memory'}
+          className={`${chip(kind === 'memory')} shrink-0`}
+          onClick={() => set('kind', kind === 'memory' ? '' : 'memory')}
+        >
+          {t.journal.memories}
+        </button>
+        <span className="relative inline-flex shrink-0">
+          <select
+            aria-label={t.journal.topic}
+            value={topic}
+            onChange={(e) => set('topic', e.target.value)}
+            className={`min-h-11 appearance-none rounded-full border pr-10 pl-4 text-base font-medium ${
+              topic
+                ? 'border-accent bg-accent text-on-accent'
+                : 'border-line-strong bg-surface text-ink hover:bg-surface-2'
+            }`}
+          >
+            <option value="">{t.journal.allTopics}</option>
+            {topics.map((x) => (
+              <option key={x} value={x}>
+                {t.topics[x]}
+              </option>
+            ))}
+          </select>
+          <Icon
+            name="chevron"
+            size={18}
+            className={`pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 ${topic ? 'text-on-accent' : ''}`}
+          />
+        </span>
+      </fieldset>
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && list.data.length === 0 && (
         <p className="text-muted">
-          {q || mood || family || person
+          {q || mood || family || person || place || kind || topic
             ? t.journal.noMatch
             : scope === 'family'
               ? t.journal.noneShared

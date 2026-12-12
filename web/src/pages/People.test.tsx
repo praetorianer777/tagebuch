@@ -90,4 +90,24 @@ describe('People', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/journal$/)
     expect(screen.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/people')
   })
+
+  it('shows the place filter in the journal as a removable chip', async () => {
+    app('/journal?place=Breslau')
+    const chip = screen.getByRole('button', { name: 'Remove the filter for Breslau' })
+    expect(chip).toHaveTextContent('Place: Breslau')
+    await waitFor(() => expect(requested).toContain('/api/entries?status=confirmed&place=Breslau'))
+
+    fireEvent.click(chip)
+    expect(screen.queryByRole('button', { name: /Remove the filter/ })).toBeNull()
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/journal$/)
+  })
+
+  it('filters the family view by memories and topic', async () => {
+    app('/family')
+    fireEvent.click(screen.getByRole('button', { name: 'Memories' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Topic' }), { target: { value: 'history' } })
+    expect(screen.getByTestId('where')).toHaveTextContent('/family?kind=memory&topic=history')
+    await waitFor(() => expect(requested).toContain('/api/entries?scope=family&kind=memory&topic=history'))
+    expect(screen.getByRole('button', { name: 'Memories' })).toHaveAttribute('aria-pressed', 'true')
+  })
 })

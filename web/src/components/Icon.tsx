@@ -27,6 +27,7 @@ const paths = {
     </>
   ),
   back: <path d="m15 18-6-6 6-6" />,
+  chevron: <path d="m6 9 6 6 6-6" />,
   close: <path d="M18 6 6 18M6 6l12 12" />,
   upload: <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 20h14" />,
   install: <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />,
