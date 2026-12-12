@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- The app remembers who is who: when you confirm an entry, the relation and name you chose for each person are
+  kept for your account, and the next entries mentioning “Papa” or “Lena” start with them instead of “unknown”.
+  The account page lists these “Known people”; remove one that is wrong. “Download my diary” includes them as
+  `people.json`.
+- Admins see on the account page how often the language model's suggestions were corrected (“Model accuracy”),
+  per field with the most common correction, optionally from a start date. It counts the confirmed entries of
+  all accounts but shows only numbers, nothing of their content.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added
