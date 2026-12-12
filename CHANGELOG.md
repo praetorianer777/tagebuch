@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- The language model now also tells diary entries from memories of the past, and for memories proposes when
+  the recounted events happened (“about 1940”, “1960–1969”). It also lists the places an entry names and picks
+  up to three topics such as family, travel or history.
+- The review page has a Diary/Memory switch, a field for the time a memory is about with a readable preview,
+  places to add and remove, and topic buttons; where you changed the model's proposal, it is shown as a
+  suggestion. Places of confirmed entries lead to all entries naming them.
+- Cards mark memories with their time (“Memory · about 1940”) and show up to two topics.
+- The diary and family views filter by memories, by topic and by place; the search also finds places.
+- Kind, period, places and topics are part of the Markdown files and of `entries.json` in “Download my diary”.
+  Markdown files of confirmed entries are rewritten once on the next server start to include them.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
