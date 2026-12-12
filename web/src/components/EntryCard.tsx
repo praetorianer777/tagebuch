@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import type { Entry } from '../api/client'
 import { useI18n } from '../i18n'
-import { formatDate, formatDuration, moodOf } from '../lib/labels'
+import { formatDate, formatDuration, formatPeriod, moodOf } from '../lib/labels'
 import { card } from '../lib/ui'
 
 export function MoodBadge({ mood }: { mood: string }) {
@@ -9,6 +9,42 @@ export function MoodBadge({ mood }: { mood: string }) {
   const m = moodOf(mood)
   if (!m) return null
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${m.className}`}>{t.moods[m.value]}</span>
+}
+
+/** "Memory · about 1940" for memories; nothing for diary entries. */
+export function MemoryBadge({ kind, period }: { kind: string; period: string }) {
+  const { t } = useI18n()
+  if (kind !== 'memory') return null
+  const when = formatPeriod(period, t.locale) || period
+  return (
+    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-strong">
+      {when ? `${t.kinds.memory} · ${when}` : t.kinds.memory}
+    </span>
+  )
+}
+
+const topicBadge = 'rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted'
+
+/** The first two topics and how many more there are, to keep cards calm. */
+export function TopicBadges({ topics }: { topics: string[] }) {
+  const { t } = useI18n()
+  const shown = topics.slice(0, 2)
+  const more = topics.length - shown.length
+  return (
+    <>
+      {shown.map((topic) => (
+        <span key={topic} className={topicBadge}>
+          {t.topics[topic] ?? topic}
+        </span>
+      ))}
+      {more > 0 && (
+        <span className={topicBadge} title={t.card.moreTopicsLabel(more)}>
+          <span aria-hidden="true">{t.card.moreTopics(more)}</span>
+          <span className="sr-only">{t.card.moreTopicsLabel(more)}</span>
+        </span>
+      )}
+    </>
+  )
 }
 
 /** `level` is the heading level of the title, one below the heading of the list. */
@@ -53,6 +89,8 @@ export function EntryCard({
             {t.card.family}
           </span>
         )}
+        <MemoryBadge kind={entry.kind} period={entry.period} />
+        <TopicBadges topics={entry.topics} />
       </div>
       {statusText[entry.status] && (
         <p className={`mt-1 text-sm ${entry.status === 'failed' ? 'text-danger' : 'text-muted'}`}>
