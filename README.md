@@ -11,7 +11,21 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
    members mentioned. The relation (“Uroma” → great-grandmother, “Grandpa Joe” → grandfather) comes from a fixed
    word list for German and English, not from the model – the model mixed up generations in `eval/`. Whatever
    the list does not recognise (“Lena”, “the little one”) is set to “unknown”.
-4. **Review and confirm**: correct the text, adjust mood and people, confirm.
+   In the same call the model also proposes:
+   - **kind**: a *diary* entry about the speaker's present, or a *memory* that recounts the past (childhood
+     stories, a grandparent telling about the war);
+   - **period**, for memories only: when the recounted events happened, as a GEDCOM date (`1944`, `ABT 1940`,
+     `BET 1960 AND 1969`, `FROM 1950 TO 1990`, `BEF 1950`, `MAY 1985`, `12 MAY 1985`), shown in the app as
+     “about 1940”, “1960–1969” and so on; empty when the entry names no time;
+   - **places** named in the entry (at most five);
+   - **topics**, one to three from a fixed list: children, family, work, health, school, travel, celebration,
+     home, friends, hobby, history, everyday.
+
+   The schema constrains the period with a regular expression (`pattern`). OpenAI-compatible servers that ignore
+   `pattern` may return other date forms; those are dropped and the period stays empty.
+4. **Review and confirm**: correct the text, adjust mood, people, kind, period, places and topics, confirm. What
+   the model proposed is kept next to the confirmed values, so how often it had to be corrected can be measured
+   later. The diary and family views filter by memories, topic and place.
 
 Several people: everyone has their own account and diary. Entries are private – admins do not see them either –
 and can be shared with the family one by one; confirmed shared entries of all accounts appear under “Family”.
@@ -31,7 +45,7 @@ Everything lives in the data directory:
 - `tagebuch.db` – SQLite, the app's index, including the reminder subscriptions and the push key pair
 - `journal/<account>/<year>/<date>_<time>_<random>.webm` – the recording
 - `journal/<account>/<year>/<date>_<time>_<random>.md` – confirmed entries as Markdown with YAML front matter
-  (author, mood, family, shared, people with relation), readable without this app
+  (author, mood, family, shared, kind, period, places, topics, people with relation), readable without this app
 
 The mood values (`positive`, `negative`, `informative`) are the same as for stories in GoTree, so a later
 hand-over needs no conversion.

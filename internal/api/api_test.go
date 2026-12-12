@@ -45,7 +45,7 @@ func (fakeLLM) Classify(context.Context, string) (ai.Result, error) {
 	name := "Gertrud"
 	return ai.Result{Title: "Fotoalbum bei Oma", Mood: "positive", Family: true, Persons: []ai.Mention{
 		{Mention: "Uroma Gertrud", Name: &name}, {Mention: "Lena"},
-	}}, nil
+	}, Kind: "memory", Period: "ABT 1940", Places: []string{"Breslau"}, Topics: []string{"family", "history"}}, nil
 }
 
 type env struct {
@@ -256,10 +256,47 @@ func TestRecordReviewConfirm(t *testing.T) {
 	bad.Persons, bad.Mood = nil, "happy"
 	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_mood")
 
+	if got.Kind != "memory" || got.Period != "ABT 1940" || got.SuggestedKind != "memory" ||
+		!slices.Equal(got.Places, []string{"Breslau"}) || !slices.Equal(got.SuggestedTopics, []string{"family", "history"}) {
+		t.Fatalf("categories after work: %+v", got)
+	}
+	bad.Mood, bad.Kind = "positive", "story"
+	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_kind")
+	bad.Kind, bad.Period = "memory", "around 1940"
+	res = c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "invalid_period")
+	if res.Params["period"] != "around 1940" {
+		t.Fatalf("params: %+v", res.Params)
+	}
+	bad.Period, bad.Topics = "", []string{"family", "war"}
+	c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "unknown_topic")
+	bad.Topics = []string{"family", "history", "travel", "home"}
+	res = c.fail("PUT", fmt.Sprintf("/api/entries/%d", created.ID), bad, http.StatusBadRequest, "too_many_topics")
+	if res.Params["max"] != float64(3) {
+		t.Fatalf("params: %+v", res.Params)
+	}
+
+	in.Kind, in.Period = "memory", "bet 1938 and 1942"
+	in.Places, in.Topics = []string{"Breslau", "Riesengebirge"}, []string{"history", "travel"}
+	var updated store.Entry
+	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), in, http.StatusOK, &updated)
+	if updated.Period != "BET 1938 AND 1942" || updated.SuggestedPeriod != "ABT 1940" ||
+		!slices.Equal(updated.Topics, []string{"travel", "history"}) {
+		t.Fatalf("updated: %+v", updated)
+	}
+	oldClient := map[string]any{"title": in.Title, "text": in.Text, "mood": in.Mood, "family": true, "persons": in.Persons}
+	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), oldClient, http.StatusOK, &updated)
+	if updated.Kind != "memory" || updated.Period != "BET 1938 AND 1942" ||
+		!slices.Equal(updated.Places, []string{"Breslau", "Riesengebirge"}) || len(updated.Topics) != 2 {
+		t.Fatalf("save without the new fields changed them: %+v", updated)
+	}
+
 	var confirmed store.Entry
 	c.call("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusOK, &confirmed)
 	if confirmed.Status != store.StatusConfirmed || confirmed.Mood != "informative" || confirmed.SuggestedMood != "positive" {
 		t.Fatalf("confirmed: %+v", confirmed)
+	}
+	if confirmed.Kind != "memory" || !slices.Equal(confirmed.Places, []string{"Breslau", "Riesengebirge"}) {
+		t.Fatalf("confirmed categories: %+v", confirmed)
 	}
 	md, err := filepath.Glob(filepath.Join(e.root, "admin", "*", "*.md"))
 	if err != nil || len(md) != 1 {
@@ -267,7 +304,8 @@ func TestRecordReviewConfirm(t *testing.T) {
 	}
 	b, _ := os.ReadFile(md[0])
 	for _, want := range []string{"mood: informative", "relation: daughter", "Uroma Gertrud", "# Fotoalbum bei Oma",
-		`author: "admin"`, "shared: false"} {
+		`author: "admin"`, "shared: false", "kind: memory", `period: "BET 1938 AND 1942"`,
+		`places: ["Breslau", "Riesengebirge"]`, "topics: [travel, history]"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("markdown lacks %q:\n%s", want, b)
 		}
@@ -289,6 +327,26 @@ func TestRecordReviewConfirm(t *testing.T) {
 	if len(list) != 1 {
 		t.Fatalf("search: %+v", list)
 	}
+	for query, want := range map[string]int{
+		"kind=memory":                 1,
+		"kind=diary":                  0,
+		"topic=travel":                1,
+		"topic=family":                0,
+		"place=riesengebirge":         1,
+		"place=Riesen":                0,
+		"q=riesen":                    1,
+		"kind=memory&topic=history":   1,
+		"kind=memory&place=Leipzig":   0,
+		"scope=family&kind=memory":    0,
+		"status=confirmed&topic=work": 0,
+	} {
+		c.call("GET", "/api/entries?"+query, nil, http.StatusOK, &list)
+		if len(list) != want {
+			t.Errorf("%s: %d entries, want %d", query, len(list), want)
+		}
+	}
+	c.fail("GET", "/api/entries?topic=war", nil, http.StatusBadRequest, "unknown_topic")
+	c.fail("GET", "/api/entries?kind=story", nil, http.StatusBadRequest, "unknown_kind")
 
 	c.call("DELETE", fmt.Sprintf("/api/entries/%d", created.ID), nil, http.StatusOK, nil)
 	left, _ := filepath.Glob(filepath.Join(e.root, "admin", "*", "*"))
@@ -652,16 +710,24 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	e.client().call("GET", "/api/export", nil, http.StatusUnauthorized, nil)
 	files := admin.zip("/api/export")
 	var list []struct {
-		ID       int64  `json:"id"`
-		Status   string `json:"status"`
-		Audio    string `json:"audio"`
-		Markdown string `json:"markdown"`
+		ID              int64    `json:"id"`
+		Status          string   `json:"status"`
+		Audio           string   `json:"audio"`
+		Markdown        string   `json:"markdown"`
+		Kind            string   `json:"kind"`
+		Period          string   `json:"period"`
+		Places          []string `json:"places"`
+		SuggestedTopics []string `json:"suggestedTopics"`
 	}
 	if err := json.Unmarshal(files["entries.json"], &list); err != nil {
 		t.Fatalf("entries.json: %v", err)
 	}
 	if len(list) != 1 || list[0].ID != mine.ID || list[0].Status != store.StatusReview {
 		t.Fatalf("export lists %+v, want only entry %d", list, mine.ID)
+	}
+	if list[0].Kind != "memory" || list[0].Period != "ABT 1940" || !slices.Equal(list[0].Places, []string{"Breslau"}) ||
+		!slices.Equal(list[0].SuggestedTopics, []string{"family", "history"}) {
+		t.Fatalf("export lacks the categories: %+v", list[0])
 	}
 	if !bytes.Equal(files[list[0].Audio], webm) {
 		t.Fatalf("recording %q missing or different", list[0].Audio)
@@ -842,4 +908,38 @@ func TestModelPull(t *testing.T) {
 	admin.call("PUT", "/api/settings", map[string]*string{services.LLMAPI: &openai}, http.StatusOK, nil)
 	admin.call("GET", "/api/settings/model", nil, http.StatusBadRequest, nil)
 	admin.pull(http.StatusBadRequest)
+}
+
+func TestRetryFailed(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	ctx := context.Background()
+
+	var transcribed, untouched store.Entry
+	c.upload("r-1", webm, http.StatusCreated, &transcribed)
+	e.work()
+	c.upload("r-2", webm, http.StatusCreated, &untouched)
+	for _, id := range []int64{transcribed.ID, untouched.ID} {
+		if err := e.store.Fail(ctx, id, "model not found"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var res struct{ Requeued int64 }
+	c.call("POST", "/api/entries/retry-failed", nil, http.StatusOK, &res)
+	if res.Requeued != 2 {
+		t.Fatalf("requeued %d, want 2", res.Requeued)
+	}
+	for id, want := range map[int64]string{transcribed.ID: store.StatusTranscribed, untouched.ID: store.StatusQueued} {
+		var got store.Entry
+		c.call("GET", fmt.Sprintf("/api/entries/%d", id), nil, http.StatusOK, &got)
+		if got.Status != want || got.Error != "" {
+			t.Fatalf("entry %d: status %q error %q, want %q", id, got.Status, got.Error, want)
+		}
+	}
+	c.call("POST", "/api/entries/retry-failed", nil, http.StatusOK, &res)
+	if res.Requeued != 0 {
+		t.Fatalf("second retry requeued %d", res.Requeued)
+	}
+	e.client().fail("POST", "/api/entries/retry-failed", nil, http.StatusUnauthorized, "login_required")
 }

@@ -27,6 +27,14 @@ const base: Entry = {
   suggestedFamily: true,
   confirmedAt: null,
   persons: [],
+  kind: 'diary',
+  period: '',
+  places: [],
+  topics: [],
+  suggestedKind: 'diary',
+  suggestedPeriod: '',
+  suggestedPlaces: [],
+  suggestedTopics: [],
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -67,6 +75,33 @@ describe('EntryCard', () => {
     render(<EntryCard entry={base} />, { wrapper })
     expect(screen.getByText('Positiv')).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('de')
+  })
+
+  it('marks memories with their period and shows at most two topics', () => {
+    render(
+      <EntryCard
+        entry={{
+          ...base,
+          kind: 'memory',
+          period: 'ABT 1940',
+          places: ['Breslau'],
+          topics: ['family', 'travel', 'history'],
+        }}
+      />,
+      { wrapper },
+    )
+    expect(screen.getByText('Memory · about 1940')).toBeInTheDocument()
+    expect(screen.getByText('Family life')).toBeInTheDocument()
+    expect(screen.getByText('Travel')).toBeInTheDocument()
+    expect(screen.queryByText('History')).toBeNull()
+    expect(screen.getByText('+1')).toBeInTheDocument()
+    expect(screen.getByText('1 more topic')).toBeInTheDocument()
+    expect(screen.queryByText('Breslau')).toBeNull()
+  })
+
+  it('shows no memory badge for diary entries', () => {
+    render(<EntryCard entry={base} />, { wrapper })
+    expect(screen.queryByText(/Memory/)).toBeNull()
   })
 
   it('shows why processing failed', () => {

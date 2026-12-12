@@ -66,7 +66,8 @@ func TestBadAnswerFailsAndRetryClassifiesAgain(t *testing.T) {
 			if calls == 1 {
 				return ai.Result{}, errors.New("model answer is not the expected JSON")
 			}
-			return ai.Result{Mood: "positive", Family: true, Persons: []ai.Mention{{Mention: "Mama"}, {Mention: "Mama"}}}, nil
+			return ai.Result{Mood: "positive", Family: true, Persons: []ai.Mention{{Mention: "Mama"}, {Mention: "Mama"}},
+				Kind: "memory", Period: "1975", Places: []string{"Dresden"}, Topics: []string{"family"}}, nil
 		})
 	ctx := context.Background()
 	for range 2 {
@@ -87,6 +88,11 @@ func TestBadAnswerFailsAndRetryClassifiesAgain(t *testing.T) {
 	e, _ = st.Entry(ctx, id)
 	if e.Status != store.StatusReview || len(e.Persons) != 1 || e.Persons[0].Relation != "mother" {
 		t.Fatalf("after retry: %+v", e)
+	}
+	if e.Kind != "memory" || e.SuggestedKind != "memory" || e.Period != "1975" || e.SuggestedPeriod != "1975" ||
+		len(e.SuggestedPlaces) != 1 || e.Places[0] != "Dresden" || len(e.SuggestedTopics) != 1 ||
+		e.Topics[0] != "family" {
+		t.Fatalf("categories after retry: %+v", e)
 	}
 }
 
