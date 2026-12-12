@@ -23,6 +23,17 @@ import (
 // same entry again instead of marking it failed.
 var ErrUnavailable = errors.New("service unavailable")
 
+// unavailableStatus lists answers below 500 that point at the setup rather
+// than at the entry: a model not downloaded yet (Ollama answers 404), a
+// wrong path or key. Entries wait for the fix instead of failing one by one.
+var unavailableStatus = map[int]bool{
+	http.StatusUnauthorized:    true,
+	http.StatusForbidden:       true,
+	http.StatusNotFound:        true,
+	http.StatusRequestTimeout:  true,
+	http.StatusTooManyRequests: true,
+}
+
 func doJSON(client *http.Client, req *http.Request, out any) error {
 	res, err := client.Do(req)
 	if err != nil {
@@ -36,7 +47,7 @@ func doJSON(client *http.Client, req *http.Request, out any) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	if res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests {
+	if res.StatusCode >= 500 || unavailableStatus[res.StatusCode] {
 		return fmt.Errorf("%w: %s: %s", ErrUnavailable, res.Status, snippet(body))
 	}
 	if res.StatusCode >= 300 {

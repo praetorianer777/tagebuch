@@ -253,6 +253,14 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 	s.respond(w, http.StatusOK, e, err)
 }
 
+func (s *Server) retryFailed(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Store.RequeueFailed(r.Context(), userFrom(r).ID)
+	if err == nil && n > 0 {
+		s.Wake()
+	}
+	s.respond(w, http.StatusOK, map[string]int64{"requeued": n}, err)
+}
+
 func (s *Server) deleteEntry(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

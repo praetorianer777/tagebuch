@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
 ### Added
 
 - The language model now also tells diary entries from memories of the past, and for memories proposes when
@@ -14,6 +16,12 @@
 - The diary and family views filter by memories, by topic and by place; the search also finds places.
 - Kind, period, places and topics are part of the Markdown files and of `entries.json` in “Download my diary”.
   Markdown files of confirmed entries are rewritten once on the next server start to include them.
+- The review page has a button to try all failed entries again at once.
+
+### Changed
+
+- When the language model is not downloaded yet, or the address or key of a service is wrong, new entries now
+  wait and are processed by themselves once that is fixed, instead of each one failing.
 
 ## [0.3.0] - 2026-12-11
 

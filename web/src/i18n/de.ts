@@ -188,6 +188,8 @@ export const de: Messages = {
     toConfirm: 'Zu bestätigen',
     inProgress: 'In Arbeit',
     slow: 'Ohne Grafikkarte kann das Abschreiben ein paar Minuten dauern. Die Seite aktualisiert sich von selbst.',
+    retryFailed: (n: number) =>
+      n === 1 ? 'Fehlgeschlagenen Eintrag erneut versuchen' : `Alle ${n} fehlgeschlagenen Einträge erneut versuchen`,
   },
   journal: {
     mine: 'Mein Tagebuch',

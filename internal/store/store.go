@@ -625,6 +625,18 @@ func (s *Store) Requeue(ctx context.Context, id, userID int64) error {
 	return s.exec(ctx, `UPDATE entries SET status = ?, error = '', updated_at = ? WHERE id = ?`, next, s.stamp(), id)
 }
 
+// RequeueFailed sends every failed entry of the user back to processing,
+// to the classifier when the transcript survived. It returns how many.
+func (s *Store) RequeueFailed(ctx context.Context, userID int64) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE entries
+		SET status = CASE WHEN transcript = '' THEN ? ELSE ? END, error = '', updated_at = ?
+		WHERE user_id = ? AND status = ?`, StatusQueued, StatusTranscribed, s.stamp(), userID, StatusFailed)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 var errProcessing = conflict("entry_processing", nil, "the entry is still being processed")
 
 // EntryInput is what the owner can change on an entry. An empty Kind
