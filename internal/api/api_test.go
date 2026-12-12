@@ -283,6 +283,12 @@ func TestRecordReviewConfirm(t *testing.T) {
 		!slices.Equal(updated.Topics, []string{"travel", "history"}) {
 		t.Fatalf("updated: %+v", updated)
 	}
+	oldClient := map[string]any{"title": in.Title, "text": in.Text, "mood": in.Mood, "family": true, "persons": in.Persons}
+	c.call("PUT", fmt.Sprintf("/api/entries/%d", created.ID), oldClient, http.StatusOK, &updated)
+	if updated.Kind != "memory" || updated.Period != "BET 1938 AND 1942" ||
+		!slices.Equal(updated.Places, []string{"Breslau", "Riesengebirge"}) || len(updated.Topics) != 2 {
+		t.Fatalf("save without the new fields changed them: %+v", updated)
+	}
 
 	var confirmed store.Entry
 	c.call("POST", fmt.Sprintf("/api/entries/%d/confirm", created.ID), nil, http.StatusOK, &confirmed)
