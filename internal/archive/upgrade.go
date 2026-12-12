@@ -10,7 +10,8 @@ import (
 
 // MarkdownVersion is the format WriteMarkdown writes. Version 1 has the
 // English front matter of 0.2.0; files from before have German keys.
-const MarkdownVersion = 1
+// Version 2 adds kind, period, places and topics.
+const MarkdownVersion = 2
 
 const markdownVersionKey = "markdown_version"
 
