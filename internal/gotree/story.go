@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/praetorianer777/tagebuch/internal/category"
 	"github.com/praetorianer777/tagebuch/internal/kin"
 	"github.com/praetorianer777/tagebuch/internal/store"
 )
@@ -18,6 +19,7 @@ import (
 // Story kinds and privacy values, as GoTree defines them.
 const (
 	KindDiary      = "diary"
+	KindMemory     = "memory"
 	PrivacyPrivate = "private"
 	PrivacyFamily  = "family"
 )
@@ -46,7 +48,9 @@ type Story struct {
 	Title      string `json:"title"`
 	// Text is GoTree Markdown; the entry's text goes in unchanged.
 	Text string `json:"text"`
-	// Date is a GEDCOM date ("11 DEC 2026").
+	// Date is a GEDCOM date: the recording day ("11 DEC 2026") for a
+	// diary entry, the period ("ABT 1940") for a memory, empty for a
+	// memory whose period is unknown.
 	Date     string `json:"date"`
 	Kind     string `json:"kind"`
 	Mood     string `json:"mood"`
@@ -127,6 +131,10 @@ func FromEntry(e store.Entry, m Mapping) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
+	kind := KindDiary
+	if e.Kind == category.KindMemory {
+		kind, date = KindMemory, e.Period
+	}
 	text := strings.TrimSpace(e.Text)
 	if utf8.RuneCountInString(text) > maxText {
 		return Story{}, fmt.Errorf("gotree: entry %d is longer than GoTree allows", e.ID)
@@ -151,7 +159,7 @@ func FromEntry(e store.Entry, m Mapping) (Story, error) {
 		Title:      title,
 		Text:       text,
 		Date:       date,
-		Kind:       KindDiary,
+		Kind:       kind,
 		Mood:       mood,
 		Privacy:    privacy,
 		Links:      []Link{},
@@ -175,10 +183,16 @@ func FromEntry(e store.Entry, m Mapping) (Story, error) {
 
 // RecordingFromEntry builds the media metadata for the entry's audio. The
 // transcript is Whisper's, as spoken; the corrected text is the story.
-func RecordingFromEntry(e store.Entry, s Story) Recording {
+// The date is the recording day in loc (nil means UTC), also for a memory,
+// whose story is dated by the period it tells of.
+func RecordingFromEntry(e store.Entry, s Story, loc *time.Location) Recording {
+	date, err := gedcomDate(e.RecordedAt, loc)
+	if err != nil {
+		date = ""
+	}
 	return Recording{
 		Title:      s.Title,
-		Date:       s.Date,
+		Date:       date,
 		Transcript: strings.TrimSpace(e.Transcript),
 	}
 }

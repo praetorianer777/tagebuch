@@ -19,7 +19,8 @@ type Transcriber interface {
 	Transcribe(ctx context.Context, path string) (string, error)
 }
 
-// Classifier proposes mood, family and persons for a text.
+// Classifier proposes mood, family, persons, kind, period, places and
+// topics for a text.
 type Classifier interface {
 	Classify(ctx context.Context, text string) (ai.Result, error)
 }
@@ -110,7 +111,8 @@ func (w *Worker) Step(ctx context.Context) (bool, error) {
 		if err != nil {
 			return true, w.fail(ctx, e, err)
 		}
-		w.Log.Info("classified", "entry", e.ID, "secs", time.Since(start).Round(time.Second), "mood", res.Mood)
+		w.Log.Info("classified", "entry", e.ID, "secs", time.Since(start).Round(time.Second), "mood", res.Mood,
+			"kind", res.Kind)
 		return true, w.Store.SaveClassification(ctx, e.ID, classification(res))
 	}
 	return false, nil
@@ -125,7 +127,8 @@ func (w *Worker) fail(ctx context.Context, e store.Entry, err error) error {
 }
 
 func classification(r ai.Result) store.Classification {
-	c := store.Classification{Title: r.Title, Mood: r.Mood, Family: r.Family, Persons: []store.Person{}}
+	c := store.Classification{Title: r.Title, Mood: r.Mood, Family: r.Family, Persons: []store.Person{},
+		Kind: r.Kind, Period: r.Period, Places: r.Places, Topics: r.Topics}
 	seen := map[string]bool{}
 	for _, m := range r.Persons {
 		if m.Mention == "" || seen[m.Mention] {

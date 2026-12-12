@@ -22,7 +22,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // shared entries of everyone.
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person")}
+	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person"), Kind: q.Get("kind"),
+		Topic: q.Get("topic"), Place: q.Get("place")}
 	if q.Get("scope") == "family" {
 		f.SharedOnly = true
 	} else {
@@ -210,6 +211,12 @@ func (s *Server) updateEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in store.EntryInput
+	// A web app cached from before kind, period, places and topics existed
+	// leaves them out; decoding over the stored values keeps them instead
+	// of turning a memory into a diary entry and dropping its places.
+	if old, err := s.Store.Entry(r.Context(), id); err == nil && old.UserID == userFrom(r).ID {
+		in.Kind, in.Period, in.Places, in.Topics = old.Kind, old.Period, old.Places, old.Topics
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -244,6 +251,14 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request) {
 		e, err = s.Store.Entry(r.Context(), id)
 	}
 	s.respond(w, http.StatusOK, e, err)
+}
+
+func (s *Server) retryFailed(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Store.RequeueFailed(r.Context(), userFrom(r).ID)
+	if err == nil && n > 0 {
+		s.Wake()
+	}
+	s.respond(w, http.StatusOK, map[string]int64{"requeued": n}, err)
 }
 
 func (s *Server) deleteEntry(w http.ResponseWriter, r *http.Request) {

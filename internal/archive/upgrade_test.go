@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +45,8 @@ func TestUpgradeMarkdown(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := st.SaveClassification(ctx, e.ID, store.Classification{Title: "Besuch", Mood: "positive",
-			Persons: []store.Person{{Mention: "Oma", Relation: "grandmother"}}}); err != nil {
+			Persons: []store.Person{{Mention: "Oma", Relation: "grandmother"}}, Kind: "memory", Period: "ABT 1940",
+			Places: []string{"Breslau", "Ostsee"}, Topics: []string{"history", "family"}}); err != nil {
 			t.Fatal(err)
 		}
 		if confirm {
@@ -83,6 +85,12 @@ func TestUpgradeMarkdown(t *testing.T) {
 		!strings.Contains(string(b), "relation: grandmother") {
 		t.Fatalf("not rewritten:\n%s", b)
 	}
+	for _, want := range []string{"kind: memory\n", `period: "ABT 1940"` + "\n", `places: ["Breslau", "Ostsee"]` + "\n",
+		"topics: [family, history]\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("front matter lacks %q:\n%s", want, b)
+		}
+	}
 	if _, err := os.Stat(arch.Path(markdownPath(review.AudioPath))); !os.IsNotExist(err) {
 		t.Fatalf("markdown written for an entry in review: %v", err)
 	}
@@ -103,7 +111,7 @@ func TestUpgradeMarkdown(t *testing.T) {
 	if !strings.Contains(logs.String(), "rewritten=2 failed=0") {
 		t.Fatalf("log:\n%s", logs.String())
 	}
-	if v, _ := st.Meta(ctx, markdownVersionKey); v != "1" {
+	if v, _ := st.Meta(ctx, markdownVersionKey); v != strconv.Itoa(MarkdownVersion) {
 		t.Fatalf("version: %q", v)
 	}
 
@@ -117,5 +125,18 @@ func TestUpgradeMarkdown(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(oldMD); string(b) != "edited by hand\n" || logs.Len() != 0 {
 		t.Fatalf("rewritten again: %q, log %q", b, logs.String())
+	}
+}
+
+func TestMarkdownDiary(t *testing.T) {
+	md := Markdown(store.Entry{ID: 1, Kind: "diary", Mood: "informative", RecordedAt: "2026-12-11T12:00:00Z",
+		AudioPath: "anna/2026/a.webm", Text: "Einkaufen.", Places: []string{}, Topics: []string{"everyday"}})
+	for _, want := range []string{"kind: diary\n", "places: []\n", "topics: [everyday]\n"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("lacks %q:\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "period:") {
+		t.Errorf("period written for a diary entry:\n%s", md)
 	}
 }

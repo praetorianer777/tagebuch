@@ -81,6 +81,20 @@ func Markdown(e store.Entry) string {
 	fmt.Fprintf(&b, "mood: %s\n", e.Mood)
 	fmt.Fprintf(&b, "family: %t\n", e.Family)
 	fmt.Fprintf(&b, "shared: %t\n", e.Shared)
+	kind := e.Kind
+	if kind == "" {
+		kind = "diary"
+	}
+	fmt.Fprintf(&b, "kind: %s\n", kind)
+	if e.Period != "" {
+		fmt.Fprintf(&b, "period: %s\n", q(e.Period))
+	}
+	places := make([]string, len(e.Places))
+	for i, p := range e.Places {
+		places[i] = q(p)
+	}
+	fmt.Fprintf(&b, "places: [%s]\n", strings.Join(places, ", "))
+	fmt.Fprintf(&b, "topics: [%s]\n", strings.Join(e.Topics, ", "))
 	if len(e.Persons) == 0 {
 		b.WriteString("persons: []\n")
 	} else {

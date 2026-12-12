@@ -159,8 +159,16 @@ Upsert body (`gotree.Story`, plus `ifUpdatedAt` when re-sending):
 }
 ```
 
-The date is the day the entry was recorded, in the server's time zone (`TZ`): a recording made just after
-midnight belongs to that day. The text goes in unchanged; spoken text rarely contains Markdown.
+`kind` follows the entry: diary entries become `diary` stories, memories (an entry recounting the past, as
+the classifier or the author marked it) `memory` stories. For a diary entry the date is the day it was recorded,
+in the server's time zone (`TZ`): a recording made just after midnight belongs to that day. For a memory it is
+the entry's period, already a GEDCOM date such as `ABT 1940` or `BET 1960 AND 1969`, and empty when the period
+is unknown; the recording itself keeps the day it was made (`gotree.RecordingFromEntry`). The text goes in
+unchanged; spoken text rarely contains Markdown.
+
+The entry's places are not sent: GoTree's `placeId` refers to a place record in the tree, and matching place
+names to those records (search, ambiguity, creating missing places) is left for later. Topics have no
+counterpart in GoTree.
 
 ### Used as they are
 
@@ -207,7 +215,7 @@ the per-entry state and the remembered person choices need a migration once the 
    should a story be read-only in GoTree once it came from Tagebuch (or Tagebuch stop sending after GoTree edits)?
 7. **The recording:** is the WebM/Opus file fine for the archive (#56 says Opus is), and should a recording over
    GoTree's upload limit be skipped or GoTree's limit raised?
-8. **Kind:** always `diary`, or should the author be able to mark an entry as a `memory` (telling about the
-   past rather than today), maybe with a date other than the recording day ("summer 1985")?
+8. **Places:** should Tagebuch look up an entry's first place in GoTree's places and set `placeId` when exactly
+   one matches, or leave places to be added in GoTree by hand?
 9. **Speaker:** once #56 links recordings to the person speaking, the account owner is the speaker; should that
    be set too?

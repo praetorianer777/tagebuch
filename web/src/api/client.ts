@@ -1,4 +1,6 @@
 export type Mood = 'positive' | 'negative' | 'informative'
+/** A diary entry is about the speaker's present, a memory recounts the past. */
+export type Kind = 'diary' | 'memory'
 export type Status = 'queued' | 'transcribed' | 'review' | 'confirmed' | 'failed'
 
 export interface Person {
@@ -108,6 +110,16 @@ export interface Entry {
   suggestedFamily: boolean | null
   confirmedAt: string | null
   persons: Person[]
+  kind: Kind
+  /** GEDCOM date of the time a memory tells of, e.g. "ABT 1940"; empty for diary entries. */
+  period: string
+  places: string[]
+  topics: string[]
+  /** Empty, and the lists null, for entries classified before the model was asked for them. */
+  suggestedKind: Kind | ''
+  suggestedPeriod: string
+  suggestedPlaces: string[] | null
+  suggestedTopics: string[] | null
 }
 
 export interface EntryInput {
@@ -117,6 +129,10 @@ export interface EntryInput {
   family: boolean
   shared: boolean
   persons: Person[]
+  kind: Kind
+  period: string
+  places: string[]
+  topics: string[]
 }
 
 export type ErrorParams = Record<string, string | number>
@@ -227,6 +243,7 @@ export const api = {
   update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),
   confirm: (id: number) => request<Entry>('POST', `/api/entries/${id}/confirm`),
   process: (id: number) => request<Entry>('POST', `/api/entries/${id}/process`),
+  retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
 }
