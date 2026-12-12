@@ -48,6 +48,22 @@ func TestUnavailable(t *testing.T) {
 	}
 }
 
+func TestSetupErrorsWait(t *testing.T) {
+	for status, wait := range map[int]bool{
+		http.StatusNotFound: true, http.StatusUnauthorized: true, http.StatusForbidden: true,
+		http.StatusBadRequest: false, http.StatusRequestEntityTooLarge: false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, `{"error":"model \"m\" not found"}`, status)
+		}))
+		_, err := Classifier{URL: srv.URL, Model: "m"}.Classify(context.Background(), "x")
+		srv.Close()
+		if err == nil || errors.Is(err, ErrUnavailable) != wait {
+			t.Errorf("%d: got %v, want waiting %v", status, err, wait)
+		}
+	}
+}
+
 func TestClassify(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

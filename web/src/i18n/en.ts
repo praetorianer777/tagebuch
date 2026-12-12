@@ -186,6 +186,7 @@ export const en = {
     toConfirm: 'To confirm',
     inProgress: 'In progress',
     slow: 'Without a graphics card, transcribing can take a few minutes. This page updates by itself.',
+    retryFailed: (n: number) => (n === 1 ? 'Try the failed entry again' : `Try all ${n} failed entries again`),
   },
   journal: {
     mine: 'My diary',

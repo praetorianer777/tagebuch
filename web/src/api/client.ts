@@ -243,6 +243,7 @@ export const api = {
   update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),
   confirm: (id: number) => request<Entry>('POST', `/api/entries/${id}/confirm`),
   process: (id: number) => request<Entry>('POST', `/api/entries/${id}/process`),
+  retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
 }

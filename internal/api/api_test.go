@@ -909,3 +909,37 @@ func TestModelPull(t *testing.T) {
 	admin.call("GET", "/api/settings/model", nil, http.StatusBadRequest, nil)
 	admin.pull(http.StatusBadRequest)
 }
+
+func TestRetryFailed(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	ctx := context.Background()
+
+	var transcribed, untouched store.Entry
+	c.upload("r-1", webm, http.StatusCreated, &transcribed)
+	e.work()
+	c.upload("r-2", webm, http.StatusCreated, &untouched)
+	for _, id := range []int64{transcribed.ID, untouched.ID} {
+		if err := e.store.Fail(ctx, id, "model not found"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var res struct{ Requeued int64 }
+	c.call("POST", "/api/entries/retry-failed", nil, http.StatusOK, &res)
+	if res.Requeued != 2 {
+		t.Fatalf("requeued %d, want 2", res.Requeued)
+	}
+	for id, want := range map[int64]string{transcribed.ID: store.StatusTranscribed, untouched.ID: store.StatusQueued} {
+		var got store.Entry
+		c.call("GET", fmt.Sprintf("/api/entries/%d", id), nil, http.StatusOK, &got)
+		if got.Status != want || got.Error != "" {
+			t.Fatalf("entry %d: status %q error %q, want %q", id, got.Status, got.Error, want)
+		}
+	}
+	c.call("POST", "/api/entries/retry-failed", nil, http.StatusOK, &res)
+	if res.Requeued != 0 {
+		t.Fatalf("second retry requeued %d", res.Requeued)
+	}
+	e.client().fail("POST", "/api/entries/retry-failed", nil, http.StatusUnauthorized, "login_required")
+}
