@@ -102,7 +102,7 @@ describe('EntryPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Children' }))
     expect(screen.getByRole('button', { name: 'Children' })).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(screen.getByRole('button', { name: 'Travel' }))
-    expect(screen.getByText(/Suggestion: Children, Family, History/)).toBeInTheDocument()
+    expect(screen.getByText(/Suggestion: Children, Family life, History/)).toBeInTheDocument()
 
     const newPlace = screen.getByRole('textbox', { name: 'New place' })
     fireEvent.change(newPlace, { target: { value: '  Riesen  gebirge ' } })

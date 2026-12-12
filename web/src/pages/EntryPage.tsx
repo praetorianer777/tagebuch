@@ -544,7 +544,7 @@ function PlacesField({ entry, form, setForm, linked }: FieldProps & { linked: bo
                 <Link
                   to={placeLink('mine', p)}
                   title={t.entry.entriesAt(p)}
-                  className="font-medium text-accent underline decoration-1 underline-offset-4"
+                  className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
                 >
                   {p}
                 </Link>

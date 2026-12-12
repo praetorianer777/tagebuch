@@ -95,7 +95,7 @@ export const de: Messages = {
   kinds: { diary: 'Tagebuch', memory: 'Erinnerung' },
   topics: {
     children: 'Kinder',
-    family: 'Familie',
+    family: 'Familienleben',
     work: 'Arbeit',
     health: 'Gesundheit',
     school: 'Schule',

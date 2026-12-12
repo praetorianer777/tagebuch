@@ -91,7 +91,7 @@ describe('EntryCard', () => {
       { wrapper },
     )
     expect(screen.getByText('Memory · about 1940')).toBeInTheDocument()
-    expect(screen.getByText('Family', { selector: '.border' })).toBeInTheDocument()
+    expect(screen.getByText('Family life')).toBeInTheDocument()
     expect(screen.getByText('Travel')).toBeInTheDocument()
     expect(screen.queryByText('History')).toBeNull()
     expect(screen.getByText('+1')).toBeInTheDocument()

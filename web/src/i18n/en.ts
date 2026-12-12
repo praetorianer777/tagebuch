@@ -94,7 +94,7 @@ export const en = {
   kinds: { diary: 'Diary', memory: 'Memory' } as Record<Kind, string>,
   topics: {
     children: 'Children',
-    family: 'Family',
+    family: 'Family life',
     work: 'Work',
     health: 'Health',
     school: 'School',
