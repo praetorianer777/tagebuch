@@ -22,7 +22,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // shared entries of everyone.
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person")}
+	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person"), Kind: q.Get("kind"),
+		Topic: q.Get("topic"), Place: q.Get("place")}
 	if q.Get("scope") == "family" {
 		f.SharedOnly = true
 	} else {
