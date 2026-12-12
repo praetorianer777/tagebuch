@@ -169,32 +169,66 @@ var periodPattern = func() string {
 	return `^(|((ABT|CAL|EST|BEF|AFT|TO) )?` + d + `|BET ` + d + ` AND ` + d + `|FROM ` + d + `( TO ` + d + `)?)$`
 }()
 
-var schema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"title":  map[string]any{"type": "string"},
-		"mood":   map[string]any{"type": "string", "enum": moods},
-		"family": map[string]any{"type": "boolean"},
-		"persons": map[string]any{
-			"type": "array",
-			"items": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"mention": map[string]any{"type": "string"},
-					"name":    map[string]any{"type": []string{"string", "null"}},
-				},
-				"required":             []string{"mention", "name"},
-				"additionalProperties": false,
+// ordered keeps the properties in the order the model should fill them:
+// Ollama generates fields in schema order, and a Go map would serialise
+// them alphabetically, putting family before persons and kind. Deciding
+// family after naming the persons and the kind kept memories about
+// relatives from being marked as not concerning the family.
+type ordered []field
+
+type field struct {
+	name   string
+	schema any
+}
+
+func (o ordered) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, f := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(f.name)
+		v, err := json.Marshal(f.schema)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(v)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+var properties = ordered{
+	{"title", map[string]any{"type": "string"}},
+	{"kind", map[string]any{"type": "string", "enum": category.Kinds}},
+	{"period", map[string]any{"type": "string", "pattern": periodPattern}},
+	{"persons", map[string]any{
+		"type": "array",
+		"items": map[string]any{
+			"type": "object",
+			"properties": ordered{
+				{"mention", map[string]any{"type": "string"}},
+				{"name", map[string]any{"type": []string{"string", "null"}}},
 			},
+			"required":             []string{"mention", "name"},
+			"additionalProperties": false,
 		},
-		"kind":   map[string]any{"type": "string", "enum": category.Kinds},
-		"period": map[string]any{"type": "string", "pattern": periodPattern},
-		"places": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-		"topics": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": category.Topics}},
-	},
+	}},
+	{"family", map[string]any{"type": "boolean"}},
+	{"mood", map[string]any{"type": "string", "enum": moods}},
+	{"places", map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+	{"topics", map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": category.Topics}}},
+}
+
+var schema = map[string]any{
+	"type":       "object",
+	"properties": properties,
 	// OpenAI's strict mode wants every property required; "none" is an
 	// empty string or array.
-	"required":             []string{"title", "mood", "family", "persons", "kind", "period", "places", "topics"},
+	"required":             []string{"title", "kind", "period", "persons", "family", "mood", "places", "topics"},
 	"additionalProperties": false,
 }
 
@@ -207,7 +241,7 @@ mood – which feeling prevails:
 - negative: a stressful, sad, annoying or frightening experience
 - informative: factual information or a note for later, without a clear feeling
 
-family – does the entry concern the speaker's own family (including ancestors and the family's pets)? Friends, colleagues, neighbours and bosses do not count.
+family – does the entry concern the speaker's own family (including ancestors and the family's pets)? Memories and stories about relatives or the family's past count as family too, also the speaker's own childhood with their parents or grandparents. Friends, colleagues, neighbours and bosses do not count.
 
 persons – every mentioned family member and family pet, once each. Friends, colleagues, neighbours, doctors and club mates do NOT belong here.
 - mention: the mention exactly as in the text, with the kinship word, e.g. "Tante Inge", "Opa", "meine Frau", "my wife", "Grandpa Joe", "our dog Max"
