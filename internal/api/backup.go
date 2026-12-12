@@ -25,11 +25,17 @@ type exportedEntry struct {
 }
 
 // export streams the user's own entries as a ZIP: per entry the recording
-// and a Markdown file, plus entries.json. Shared entries of others are not
-// part of it; they belong to their authors' exports.
+// and a Markdown file, plus entries.json and people.json, the person
+// memory. Shared entries of others are not part of it; they belong to
+// their authors' exports.
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
 	entries, err := s.Store.AllEntries(r.Context(), user.ID)
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	people, err := s.Store.KnownPersons(r.Context(), user.ID)
 	if err != nil {
 		s.respond(w, 0, nil, err)
 		return
@@ -55,6 +61,17 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	enc := json.NewEncoder(jw)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(list); err != nil {
+		fail(err)
+		return
+	}
+	pw, err := zw.CreateHeader(&zip.FileHeader{Name: "people.json", Method: zip.Deflate, Modified: time.Now()})
+	if err != nil {
+		fail(err)
+		return
+	}
+	enc = json.NewEncoder(pw)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(people); err != nil {
 		fail(err)
 		return
 	}
