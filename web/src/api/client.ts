@@ -19,6 +19,50 @@ export interface PersonCount {
 
 export type Scope = 'mine' | 'family'
 
+/** What the account confirmed about someone: key is a lowercased mention or name. */
+export interface KnownPerson {
+  key: string
+  name: string
+  relation: string
+  count: number
+  updatedAt: string
+}
+
+export interface ChangeCount {
+  from: string
+  to: string
+  count: number
+}
+
+/** Confirmed entries with a suggestion for the field (total), those corrected, and the most common changes. */
+export interface FieldStats {
+  total: number
+  changed: number
+  changes: ChangeCount[]
+}
+
+export interface TopicCount {
+  topic: string
+  count: number
+}
+
+/** How often the model was corrected, over all accounts; counts only, no content. */
+export interface CorrectionStats {
+  since: string
+  mood: FieldStats
+  family: FieldStats
+  kind: FieldStats
+  period: FieldStats & { modified: number; cleared: number; added: number }
+  places: FieldStats & { entriesRemoved: number; entriesAdded: number; removed: number; added: number }
+  topics: FieldStats & { removed: TopicCount[]; added: TopicCount[] }
+  persons: FieldStats & {
+    entriesAdded: number
+    entriesRemoved: number
+    relationChanged: number
+    nameChanged: number
+  }
+}
+
 export interface User {
   id: number
   username: string
@@ -120,6 +164,8 @@ export interface Entry {
   suggestedPeriod: string
   suggestedPlaces: string[] | null
   suggestedTopics: string[] | null
+  /** The persons as proposed, before the person memory filled in relations; null for older entries. */
+  suggestedPersons: Person[] | null
 }
 
 export interface EntryInput {
@@ -223,6 +269,15 @@ export const api = {
   saveReminder: (input: ReminderInput) => request<ReminderState>('PUT', '/api/me/reminder', input),
   deleteReminder: (endpoint: string) =>
     request<ReminderState>('DELETE', `/api/me/reminder?${new URLSearchParams({ endpoint })}`),
+  knownPeople: (signal?: AbortSignal) => request<KnownPerson[]>('GET', '/api/me/people', undefined, signal),
+  forgetPerson: (key: string) => request<{ deleted: boolean }>('DELETE', `/api/me/people/${encodeURIComponent(key)}`),
+  correctionStats: (since: string, signal?: AbortSignal) =>
+    request<CorrectionStats>(
+      'GET',
+      `/api/stats/corrections${since ? `?${new URLSearchParams({ since })}` : ''}`,
+      undefined,
+      signal,
+    ),
   users: (signal?: AbortSignal) => request<User[]>('GET', '/api/users', undefined, signal),
   createUser: (input: UserInput) => request<User>('POST', '/api/users', input),
   updateUser: (id: number, input: UserInput) => request<User>('PUT', `/api/users/${id}`, input),

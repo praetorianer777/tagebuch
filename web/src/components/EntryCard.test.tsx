@@ -35,6 +35,7 @@ const base: Entry = {
   suggestedPeriod: '',
   suggestedPlaces: [],
   suggestedTopics: [],
+  suggestedPersons: null,
 }
 
 function wrapper({ children }: { children: ReactNode }) {

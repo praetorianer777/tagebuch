@@ -36,6 +36,7 @@ const entry = (id: number, status: Entry['status']): Entry => ({
   suggestedPeriod: '',
   suggestedPlaces: null,
   suggestedTopics: null,
+  suggestedPersons: null,
 })
 
 function wrapper({ children }: { children: ReactNode }) {
