@@ -1,13 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, api, type Entry, type EntryInput, type Person } from '../api/client'
+import { ApiError, api, type Entry, type EntryInput, type Kind, type Person } from '../api/client'
+import { MemoryBadge, MoodBadge } from '../components/EntryCard'
 import { Icon } from '../components/Icon'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
-import { formatDate, moodOf, moods, personLink, personName, relationLabel, relations } from '../lib/labels'
+import {
+  formatDate,
+  formatPeriod,
+  maxPlaceLength,
+  maxPlaces,
+  maxTopics,
+  moodOf,
+  moods,
+  personLink,
+  personName,
+  placeLink,
+  relationLabel,
+  relations,
+  topics,
+} from '../lib/labels'
 import { useMe } from '../lib/me'
-import { checkRow, field, hint, pageTitle, primary, secondary, textArea, textButton } from '../lib/ui'
+import { checkRow, chip, field, hint, pageTitle, primary, secondary, textArea, textButton } from '../lib/ui'
 
 export function EntryPage() {
   const { t } = useI18n()
@@ -42,7 +57,18 @@ function toInput(e: Entry): EntryInput {
     family: e.family,
     shared: e.shared,
     persons: e.persons,
+    kind: e.kind,
+    period: e.period,
+    places: e.places,
+    topics: e.topics,
   }
+}
+
+const kinds: Kind[] = ['diary', 'memory']
+
+function sameSet(a: string[], b: string[]) {
+  const key = (l: string[]) => JSON.stringify(l.map((x) => x.toLowerCase()).sort())
+  return key(a) === key(b)
 }
 
 function EntryForm({ entry }: { entry: Entry }) {
@@ -138,6 +164,8 @@ function EntryForm({ entry }: { entry: Entry }) {
         <span className="mb-1 block text-sm font-medium">{t.entry.text}</span>
         <textarea className={textArea} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
       </label>
+
+      <KindField entry={entry} form={form} setForm={setForm} />
 
       <fieldset>
         <legend className="mb-2 text-sm font-medium">
@@ -268,6 +296,9 @@ function EntryForm({ entry }: { entry: Entry }) {
         </button>
       </fieldset>
 
+      <PlacesField entry={entry} form={form} setForm={setForm} linked={confirmed && !dirty} />
+      <TopicsField entry={entry} form={form} setForm={setForm} />
+
       {error && (
         <p role="alert" className="text-danger">
           {errorText(t, error)}
@@ -338,7 +369,6 @@ function EntryForm({ entry }: { entry: Entry }) {
 /** A confirmed entry someone else shared: read only. */
 function SharedEntry({ entry }: { entry: Entry }) {
   const { t } = useI18n()
-  const mood = moodOf(entry.mood)
   return (
     <article className="space-y-5">
       <header className="space-y-1">
@@ -349,11 +379,13 @@ function SharedEntry({ entry }: { entry: Entry }) {
         </p>
       </header>
       <div className="flex flex-wrap gap-2">
-        {mood && (
-          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${mood.className}`}>
-            {t.moods[mood.value]}
+        <MoodBadge mood={entry.mood} />
+        <MemoryBadge kind={entry.kind} period={entry.period} />
+        {entry.topics.map((topic) => (
+          <span key={topic} className="rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted">
+            {t.topics[topic] ?? topic}
           </span>
-        )}
+        ))}
       </div>
       {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
       <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
@@ -378,7 +410,226 @@ function SharedEntry({ entry }: { entry: Entry }) {
           </ul>
         </section>
       )}
+      {entry.places.length > 0 && (
+        <section>
+          <h2 className="mb-1 font-semibold">{t.entry.places}</h2>
+          <ul className="flex flex-wrap gap-x-4">
+            {entry.places.map((p) => (
+              <li key={p}>
+                <Link
+                  to={placeLink('family', p)}
+                  title={t.entry.entriesAt(p)}
+                  className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
+                >
+                  {p}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </article>
+  )
+}
+
+interface FieldProps {
+  entry: Entry
+  form: EntryInput
+  setForm: Dispatch<SetStateAction<EntryInput>>
+}
+
+function Suggestion({ text }: { text: string }) {
+  const { t } = useI18n()
+  return <span className="font-normal text-muted">{t.entry.suggestion(text)}</span>
+}
+
+/** Diary or memory, and for a memory the period it tells of. */
+function KindField({ entry, form, setForm }: FieldProps) {
+  const { t } = useI18n()
+  const preview = formatPeriod(form.period, t.locale)
+  const suggestedPeriod =
+    entry.suggestedPeriod && (formatPeriod(entry.suggestedPeriod, t.locale) || entry.suggestedPeriod)
+  return (
+    <>
+      <fieldset>
+        <legend className="mb-2 text-sm font-medium">
+          {t.entry.kind}
+          {entry.suggestedKind && entry.suggestedKind !== form.kind && (
+            <Suggestion text={t.kinds[entry.suggestedKind]} />
+          )}
+        </legend>
+        <div className="grid grid-cols-2 gap-1 rounded-xl border border-line-strong bg-surface p-1">
+          {kinds.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={form.kind === k}
+              onClick={() => setForm((f) => ({ ...f, kind: k }))}
+              className={`min-h-11 rounded-lg px-2 font-medium ${
+                form.kind === k ? 'bg-accent text-on-accent' : 'text-ink hover:bg-surface-2'
+              }`}
+            >
+              {t.kinds[k]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      {form.kind === 'memory' && (
+        <div>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">
+              {t.entry.period}
+              {suggestedPeriod && entry.suggestedPeriod !== form.period.trim().toUpperCase().split(/\s+/).join(' ') && (
+                <Suggestion text={suggestedPeriod} />
+              )}
+            </span>
+            <input
+              className={field}
+              value={form.period}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="period-hint"
+              onChange={(e) => setForm((f) => ({ ...f, period: e.target.value }))}
+            />
+          </label>
+          <p className={`mt-1 ${hint}`} aria-live="polite">
+            {preview === null ? (
+              <span className="text-warning">{t.entry.periodInvalid}</span>
+            ) : (
+              preview && <span className="font-medium text-ink">{t.entry.periodReads(preview)}</span>
+            )}
+          </p>
+          <p id="period-hint" className={`mt-1 ${hint}`}>
+            {t.entry.periodHint}
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Places as removable chips with a field to add more. */
+function PlacesField({ entry, form, setForm, linked }: FieldProps & { linked: boolean }) {
+  const { t } = useI18n()
+  const [draft, setDraft] = useState('')
+  const full = form.places.length >= maxPlaces
+  const add = () => {
+    const name = draft.trim().replace(/\s+/g, ' ')
+    if (!name) return
+    setForm((f) =>
+      f.places.some((p) => p.toLowerCase() === name.toLowerCase()) || f.places.length >= maxPlaces
+        ? f
+        : { ...f, places: [...f.places, name] },
+    )
+    setDraft('')
+  }
+  const suggested = entry.suggestedPlaces
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium">
+        {t.entry.places}
+        {suggested && !sameSet(suggested, form.places) && (
+          <Suggestion text={suggested.length ? suggested.join(', ') : t.entry.suggestionNone} />
+        )}
+      </legend>
+      {form.places.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-2">
+          {form.places.map((p) => (
+            <li
+              key={p}
+              className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-surface pl-4"
+            >
+              {linked ? (
+                <Link
+                  to={placeLink('mine', p)}
+                  title={t.entry.entriesAt(p)}
+                  className="font-medium text-accent underline decoration-1 underline-offset-4"
+                >
+                  {p}
+                </Link>
+              ) : (
+                <span>{p}</span>
+              )}
+              <button
+                type="button"
+                aria-label={t.entry.removePlace(p)}
+                className="ml-1 flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
+                onClick={() => setForm((f) => ({ ...f, places: f.places.filter((x) => x !== p) }))}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input
+          className={field}
+          value={draft}
+          disabled={full}
+          maxLength={maxPlaceLength}
+          aria-label={t.entry.newPlace}
+          placeholder={t.entry.newPlace}
+          aria-describedby="places-hint"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+        />
+        <button type="button" className={secondary} disabled={full || !draft.trim()} onClick={add}>
+          {t.entry.addPlace}
+        </button>
+      </div>
+      <p id="places-hint" className={`mt-1 ${hint}`}>
+        {t.entry.placesHint(maxPlaces)}
+      </p>
+    </fieldset>
+  )
+}
+
+/** Topics as toggle chips; once maxTopics are chosen, the others are disabled. */
+function TopicsField({ entry, form, setForm }: FieldProps) {
+  const { t } = useI18n()
+  const full = form.topics.length >= maxTopics
+  const toggle = (topic: string) =>
+    setForm((f) => {
+      const next = f.topics.includes(topic) ? f.topics.filter((x) => x !== topic) : [...f.topics, topic]
+      return { ...f, topics: topics.filter((x) => next.includes(x)) }
+    })
+  const suggested = entry.suggestedTopics
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium">
+        {t.entry.topics}
+        <span className="font-normal text-muted"> · {t.entry.topicsHint(maxTopics)}</span>
+        {suggested && !sameSet(suggested, form.topics) && (
+          <Suggestion
+            text={suggested.length ? suggested.map((x) => t.topics[x] ?? x).join(', ') : t.entry.suggestionNone}
+          />
+        )}
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {topics.map((topic) => {
+          const on = form.topics.includes(topic)
+          return (
+            <button
+              key={topic}
+              type="button"
+              aria-pressed={on}
+              disabled={!on && full}
+              className={`${chip(on)} disabled:opacity-40 disabled:hover:bg-surface`}
+              onClick={() => toggle(topic)}
+            >
+              {t.topics[topic]}
+            </button>
+          )
+        })}
+      </div>
+    </fieldset>
   )
 }
 
