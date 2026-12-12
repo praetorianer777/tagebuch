@@ -37,6 +37,7 @@ const memory: Entry = {
   suggestedPeriod: 'ABT 1940',
   suggestedPlaces: ['Breslau'],
   suggestedTopics: ['children', 'family', 'history'],
+  suggestedPersons: null,
 }
 
 const me = { id: 1, username: 'oma', displayName: 'Oma Hilde', isAdmin: false, createdAt: '', entries: 1 }
