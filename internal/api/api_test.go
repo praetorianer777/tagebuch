@@ -735,8 +735,8 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	if !strings.Contains(string(files[list[0].Markdown]), "Fotoalbum") {
 		t.Fatalf("markdown %q: %s", list[0].Markdown, files[list[0].Markdown])
 	}
-	if len(files) != 3 {
-		t.Fatalf("export has %d files, want 3", len(files))
+	if len(files) != 4 || strings.TrimSpace(string(files["people.json"])) != "[]" {
+		t.Fatalf("export has %d files, want 4; people.json: %s", len(files), files["people.json"])
 	}
 	for name, b := range files {
 		if strings.Contains(string(b), "Omas Geheimnis") || strings.Contains(name, "oma") {
@@ -747,6 +747,12 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	files = o.zip("/api/export")
 	if err := json.Unmarshal(files["entries.json"], &list); err != nil || len(list) != 1 || list[0].ID != shared.ID {
 		t.Fatalf("oma's export: %+v %v", list, err)
+	}
+	var people []store.KnownPerson
+	if err := json.Unmarshal(files["people.json"], &people); err != nil || len(people) != 2 ||
+		people[0].Key != "gertrud" || people[1].Key != "uroma gertrud" ||
+		people[1].Relation != "great-grandmother" {
+		t.Fatalf("oma's people.json: %+v %v", people, err)
 	}
 }
 
@@ -942,4 +948,74 @@ func TestRetryFailed(t *testing.T) {
 		t.Fatalf("second retry requeued %d", res.Requeued)
 	}
 	e.client().fail("POST", "/api/entries/retry-failed", nil, http.StatusUnauthorized, "login_required")
+}
+
+// omaConfirms has a second account confirm an entry, correcting the mood
+// and Lena's relation.
+func omaConfirms(t *testing.T) (e *env, admin, o *client) {
+	t.Helper()
+	e = newEnv(t)
+	admin = e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, nil)
+	o = e.login("oma", "kuchen123")
+	var entry store.Entry
+	o.upload("o-1", webm, http.StatusCreated, &entry)
+	e.work()
+	path := fmt.Sprintf("/api/entries/%d", entry.ID)
+	o.call("GET", path, nil, http.StatusOK, &entry)
+	persons := []store.Person{entry.Persons[0], {Mention: "Lena", Name: "Lena", Relation: "daughter"}}
+	o.call("PUT", path, store.EntryInput{Title: "Omas Geheimnis", Text: entry.Text, Mood: "informative",
+		Persons: persons, Kind: entry.Kind, Period: entry.Period, Places: entry.Places, Topics: entry.Topics},
+		http.StatusOK, nil)
+	o.call("POST", path+"/confirm", nil, http.StatusOK, nil)
+	return e, admin, o
+}
+
+func TestKnownPeople(t *testing.T) {
+	_, admin, o := omaConfirms(t)
+	var people []store.KnownPerson
+	o.call("GET", "/api/me/people", nil, http.StatusOK, &people)
+	if len(people) != 3 || people[0].Key != "gertrud" || people[1].Key != "lena" ||
+		people[1].Relation != "daughter" || people[2].Key != "uroma gertrud" {
+		t.Fatalf("oma's people: %+v", people)
+	}
+	admin.call("GET", "/api/me/people", nil, http.StatusOK, &people)
+	if len(people) != 0 {
+		t.Fatalf("admin sees oma's people: %+v", people)
+	}
+	admin.fail("DELETE", "/api/me/people/lena", nil, http.StatusNotFound, "unknown_person_memory")
+	o.call("DELETE", "/api/me/people/uroma%20gertrud", nil, http.StatusOK, nil)
+	o.call("DELETE", "/api/me/people/lena", nil, http.StatusOK, nil)
+	o.fail("DELETE", "/api/me/people/lena", nil, http.StatusNotFound, "unknown_person_memory")
+	o.call("GET", "/api/me/people", nil, http.StatusOK, &people)
+	if len(people) != 1 || people[0].Key != "gertrud" {
+		t.Fatalf("after deleting: %+v", people)
+	}
+}
+
+func TestCorrectionStats(t *testing.T) {
+	e, admin, o := omaConfirms(t)
+	o.fail("GET", "/api/stats/corrections", nil, http.StatusForbidden, "admins_only")
+	admin.fail("GET", "/api/stats/corrections?since=gestern", nil, http.StatusBadRequest, "invalid_since")
+	res, err := admin.http.Get(e.srv.URL + "/api/stats/corrections")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	for _, private := range []string{"Omas Geheimnis", "Gertrud", "Lena", "Breslau", "Fotoalbum"} {
+		if strings.Contains(string(raw), private) {
+			t.Fatalf("stats reveal %q: %s", private, raw)
+		}
+	}
+	var stats store.CorrectionStats
+	if err := json.Unmarshal(raw, &stats); err != nil {
+		t.Fatal(err)
+	}
+	if stats.Mood.Total != 1 || stats.Mood.Changed != 1 || stats.Mood.Changes[0] != (store.ChangeCount{
+		From: "positive", To: "informative", Count: 1}) || stats.Persons.Total != 1 ||
+		stats.Persons.RelationChanged != 1 || stats.Kind.Changed != 0 {
+		t.Fatalf("stats: %s", raw)
+	}
 }

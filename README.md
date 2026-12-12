@@ -27,6 +27,22 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
    the model proposed is kept next to the confirmed values, so how often it had to be corrected can be measured
    later. The diary and family views filter by memories, topic and place.
 
+**Known people.** When you confirm an entry, the app remembers per account who is who: the relation and name of
+each person under the lowercased mention (“papa”, “oma gertrud”) and, if a name is set, under the name (“lena”).
+The latest confirmation wins; an empty name keeps the one remembered before, and people left at “unknown” are not
+remembered. When the next entry of that account is classified, a remembered relation replaces the guess of the
+word list and a remembered name fills an empty one, so the review form starts with what you chose before. The
+model's own proposal (before the memory) is kept as the suggestion, so the statistics below measure the model,
+not the memory. The account page lists the remembered people; remove one that is wrong. “Download my diary”
+includes them as `people.json`.
+
+**Model accuracy** (account page, admins only): per field – mood, family, kind, period, places, topics, people –
+how many confirmed entries carry a suggestion, how many were corrected and the most common correction
+(“Mood: 12% corrected (5 of 41) · most often Informative → Positive”). It counts the confirmed entries of all
+accounts, but shows only numbers and fixed values such as moods and relations – no text, names or places. A field
+counts only entries classified after the model was first asked for it (people: from this version on). Also as
+JSON: `GET /api/stats/corrections?since=YYYY-MM-DD`.
+
 Several people: everyone has their own account and diary. Entries are private – admins do not see them either –
 and can be shared with the family one by one; confirmed shared entries of all accounts appear under “Family”.
 An admin creates the accounts in the app (⚙ top right). The “People” tab of the diary and family views lists

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api, type User } from '../api/client'
 import { InstallSection } from '../components/Install'
+import { KnownPeople } from '../components/KnownPeople'
+import { ModelAccuracy } from '../components/ModelAccuracy'
 import { ReminderSettings } from '../components/ReminderSettings'
 import { ServiceSettings } from '../components/ServiceSettings'
 import { LanguageSelect, useI18n } from '../i18n'
@@ -34,10 +36,12 @@ export function Account() {
       <LanguageSelect />
       <InstallSection />
       <ReminderSettings />
+      <KnownPeople />
       <ChangePassword />
       <Backup />
       {me.isAdmin && <Users />}
       {me.isAdmin && <ServiceSettings />}
+      {me.isAdmin && <ModelAccuracy />}
       <button type="button" className={secondary} onClick={() => logout.mutate()}>
         {t.account.logout}
       </button>

@@ -1,0 +1,132 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/praetorianer777/tagebuch/internal/store"
+)
+
+func confirmWith(t *testing.T, st *store.Store, e store.Entry, persons []store.Person) store.Entry {
+	t.Helper()
+	ctx := context.Background()
+	in := store.EntryInput{Text: e.Text, Mood: e.Mood, Family: e.Family, Persons: persons, Kind: e.Kind,
+		Period: e.Period, Places: e.Places, Topics: e.Topics}
+	if _, err := st.UpdateEntry(ctx, e.ID, e.UserID, in); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Confirm(ctx, e.ID, e.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func known(t *testing.T, st *store.Store, uid int64) map[string]store.KnownPerson {
+	t.Helper()
+	list, err := st.KnownPersons(context.Background(), uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]store.KnownPerson{}
+	for _, p := range list {
+		p.UpdatedAt = ""
+		out[p.Key] = p
+	}
+	return out
+}
+
+func TestPersonMemory(t *testing.T) {
+	st, anna := setup(t)
+	ctx := context.Background()
+	bob, err := st.CreateUser(ctx, store.UserInput{Username: "bob", Password: "geheim123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e := classified(t, st, anna, store.Classification{Persons: []store.Person{
+		{Mention: "Papa", Relation: "father"}, {Mention: "Lena", Relation: "unknown"},
+		{Mention: "Oma  Gertrud", Name: "Gertrud", Relation: "grandmother"}, {Mention: "Fritz", Relation: "unknown"},
+	}})
+	confirmWith(t, st, e, []store.Person{
+		{Mention: "Papa", Relation: "father"}, {Mention: "Lena", Name: "Lena", Relation: "daughter"},
+		{Mention: "Oma  Gertrud", Name: "Gertrud", Relation: "great-grandmother"},
+		{Mention: "Fritz", Relation: "unknown"},
+	})
+	want := map[string]store.KnownPerson{
+		"papa":        {Key: "papa", Relation: "father", Count: 1},
+		"lena":        {Key: "lena", Name: "Lena", Relation: "daughter", Count: 1},
+		"oma gertrud": {Key: "oma gertrud", Name: "Gertrud", Relation: "great-grandmother", Count: 1},
+		"gertrud":     {Key: "gertrud", Name: "Gertrud", Relation: "great-grandmother", Count: 1},
+	}
+	if got := known(t, st, anna); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after first confirmation:\n got %+v\nwant %+v", got, want)
+	}
+
+	// The memory beats the word list and fills empty names; the suggestion
+	// keeps what the model proposed.
+	proposed := []store.Person{
+		{Mention: "Lena", Relation: "unknown"}, {Mention: "die Kleine", Name: "Lena", Relation: "unknown"},
+		{Mention: "OMA GERTRUD", Relation: "grandmother"}, {Mention: "Papa", Name: "Klaus", Relation: "father"},
+		{Mention: "Fritz", Relation: "unknown"},
+	}
+	e2 := classified(t, st, anna, store.Classification{Persons: proposed})
+	wantPersons := []store.Person{
+		{Mention: "Lena", Name: "Lena", Relation: "daughter"},
+		{Mention: "die Kleine", Name: "Lena", Relation: "daughter"},
+		{Mention: "OMA GERTRUD", Name: "Gertrud", Relation: "great-grandmother"},
+		{Mention: "Papa", Name: "Klaus", Relation: "father"},
+		{Mention: "Fritz", Relation: "unknown"},
+	}
+	if !reflect.DeepEqual(e2.Persons, wantPersons) || !reflect.DeepEqual(e2.SuggestedPersons, proposed) {
+		t.Fatalf("second entry:\npersons   %+v\nsuggested %+v", e2.Persons, e2.SuggestedPersons)
+	}
+
+	// Another account's entry is untouched.
+	b := classified(t, st, bob.ID, store.Classification{Persons: []store.Person{{Mention: "Lena", Relation: "unknown"}}})
+	if b.Persons[0].Relation != "unknown" || b.Persons[0].Name != "" {
+		t.Fatalf("bob's entry used anna's memory: %+v", b.Persons)
+	}
+
+	// The latest confirmation wins and counts; an empty name keeps the old one.
+	persons := append([]store.Person(nil), e2.Persons...)
+	persons[0].Relation = "niece"
+	confirmWith(t, st, e2, persons[:1:1])
+	got := known(t, st, anna)
+	if got["lena"] != (store.KnownPerson{Key: "lena", Name: "Lena", Relation: "niece", Count: 2}) ||
+		got["papa"].Count != 1 || got["fritz"] != (store.KnownPerson{}) {
+		t.Fatalf("after second confirmation: %+v", got)
+	}
+	e3 := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "Papa", Relation: "father"}}})
+	confirmWith(t, st, e3, []store.Person{{Mention: "Papa", Relation: "father"}})
+	if p := known(t, st, anna)["papa"]; p.Count != 2 || p.Name != "" {
+		t.Fatalf("papa: %+v", p)
+	}
+	if len(known(t, st, bob.ID)) != 0 {
+		t.Fatal("bob has a memory without confirming anything")
+	}
+
+	if err := st.ForgetPerson(ctx, bob.ID, "papa"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("bob forgot anna's papa: %v", err)
+	}
+	if err := st.ForgetPerson(ctx, anna, " LENA "); err != nil {
+		t.Fatal(err)
+	}
+	var coded *store.Error
+	if err := st.ForgetPerson(ctx, anna, "lena"); !errors.As(err, &coded) || coded.Code != "unknown_person_memory" ||
+		!errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("forgetting twice: %v", err)
+	}
+	if _, ok := known(t, st, anna)["papa"]; !ok {
+		t.Fatal("papa forgotten too")
+	}
+
+	if _, err := st.DeleteUser(ctx, anna); err != nil {
+		t.Fatal(err)
+	}
+	if len(known(t, st, anna)) != 0 {
+		t.Fatal("memory outlived the account")
+	}
+}
