@@ -108,3 +108,52 @@ func TestEmptyTranscriptFails(t *testing.T) {
 		t.Fatalf("got %+v", e)
 	}
 }
+
+func TestPersonMemoryBeatsWordList(t *testing.T) {
+	w, st, id := setup(t,
+		func() (string, error) { return "Oma und Tante Inge waren da.", nil },
+		func() (ai.Result, error) {
+			return ai.Result{Mood: "positive", Persons: []ai.Mention{{Mention: "Oma"}, {Mention: "Tante Inge"}}}, nil
+		})
+	ctx := context.Background()
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, _ := st.Entry(ctx, id)
+	if e.Persons[0].Relation != "grandmother" || e.Persons[1].Name != "Inge" || e.Persons[1].Relation != "aunt" {
+		t.Fatalf("first entry: %+v", e.Persons)
+	}
+	confirmed := []store.Person{{Mention: "Oma", Name: "Hilde", Relation: "great-grandmother"},
+		{Mention: "Tante Inge", Name: "Inge", Relation: "mother-in-law"}}
+	if _, err := st.UpdateEntry(ctx, id, e.UserID, store.EntryInput{Text: e.Text, Mood: "positive",
+		Persons: confirmed}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Confirm(ctx, id, e.UserID); err != nil {
+		t.Fatal(err)
+	}
+
+	next, _, err := st.CreateEntry(ctx, store.NewEntry{UserID: e.UserID, RecordedAt: time.Now(),
+		AudioPath: "b.webm", AudioMime: "audio/webm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next, _ = st.Entry(ctx, next.ID)
+	if next.Status != store.StatusReview || len(next.Persons) != 2 {
+		t.Fatalf("second entry: %+v", next)
+	}
+	if next.Persons[0] != confirmed[0] || next.Persons[1] != confirmed[1] {
+		t.Fatalf("memory not applied: %+v", next.Persons)
+	}
+	if next.SuggestedPersons[0].Relation != "grandmother" || next.SuggestedPersons[0].Name != "" ||
+		next.SuggestedPersons[1].Relation != "aunt" {
+		t.Fatalf("suggestion changed by the memory: %+v", next.SuggestedPersons)
+	}
+}

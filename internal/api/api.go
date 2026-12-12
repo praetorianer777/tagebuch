@@ -61,6 +61,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/me/reminder", s.getReminder)
 			r.Put("/me/reminder", s.putReminder)
 			r.Delete("/me/reminder", s.deleteReminder)
+			r.Get("/me/people", s.knownPersons)
+			r.Delete("/me/people/{key}", s.forgetPerson)
 			r.Get("/status", s.status)
 			r.Get("/entries", s.listEntries)
 			r.Post("/entries", s.createEntry)
@@ -85,6 +87,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/settings/model", s.modelStatus)
 				r.Post("/settings/pull", s.pullModel)
 				r.Get("/backup", s.backup)
+				r.Get("/stats/corrections", s.correctionStats)
 			})
 		})
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {

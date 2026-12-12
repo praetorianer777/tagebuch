@@ -72,6 +72,11 @@ type Entry struct {
 	SuggestedPeriod string   `json:"suggestedPeriod"`
 	SuggestedPlaces []string `json:"suggestedPlaces"`
 	SuggestedTopics []string `json:"suggestedTopics"`
+	// SuggestedPersons are the persons as the model and the kinship word
+	// list proposed them, before the person memory filled in what the
+	// owner confirmed earlier; nil for entries classified before they were
+	// kept.
+	SuggestedPersons []Person `json:"suggestedPersons"`
 }
 
 // VisibleTo reports whether a user may read the entry: its owner always,
@@ -96,7 +101,8 @@ func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339) }
 const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), coalesce(u.username, ''), e.shared,
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
-	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics`
+	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
+	e.suggested_persons`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id`
 
@@ -105,11 +111,11 @@ type scanner interface{ Scan(...any) error }
 func scanEntry(row scanner) (Entry, error) {
 	var e Entry
 	var suggested sql.NullBool
-	var confirmed, places, topics sql.NullString
+	var confirmed, places, topics, persons sql.NullString
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
-		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics)
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
 	}
@@ -124,6 +130,11 @@ func scanEntry(row scanner) (Entry, error) {
 	if topics.Valid {
 		if err := json.Unmarshal([]byte(topics.String), &e.SuggestedTopics); err != nil {
 			return e, fmt.Errorf("entry %d: suggested topics: %w", e.ID, err)
+		}
+	}
+	if persons.Valid {
+		if err := json.Unmarshal([]byte(persons.String), &e.SuggestedPersons); err != nil {
+			return e, fmt.Errorf("entry %d: suggested persons: %w", e.ID, err)
 		}
 	}
 	if suggested.Valid {
@@ -534,13 +545,34 @@ func jsonList(list []string) string {
 }
 
 // SaveClassification stores the proposal both as suggestion and as the
-// editable values, and puts the entry up for review.
+// editable values, and puts the entry up for review. The editable persons
+// get what the owner confirmed about them before (see person memory); the
+// suggested ones stay as proposed, so corrections measure the model.
 func (s *Store) SaveClassification(ctx context.Context, id int64, c Classification) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if c.Persons == nil {
+		c.Persons = []Person{}
+	}
+	suggestedPersons, err := json.Marshal(c.Persons)
+	if err != nil {
+		return err
+	}
+	var userID int64
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(user_id, 0) FROM entries WHERE id = ?`, id).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	persons, err := applyMemory(ctx, tx, userID, c.Persons)
+	if err != nil {
+		return err
+	}
 	if !category.ValidKind(c.Kind) {
 		c.Kind = category.KindDiary
 	}
@@ -549,16 +581,16 @@ func (s *Store) SaveClassification(ctx context.Context, id int64, c Classificati
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE entries SET title = ?, mood = ?, family = ?, suggested_mood = ?,
 		suggested_family = ?, kind = ?, period = ?, suggested_kind = ?, suggested_period = ?, suggested_places = ?,
-		suggested_topics = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
+		suggested_topics = ?, suggested_persons = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
 		c.Title, c.Mood, c.Family, c.Mood, c.Family, c.Kind, c.Period, c.Kind, c.Period, jsonList(c.Places),
-		jsonList(c.Topics), StatusReview, s.stamp(), id)
+		jsonList(c.Topics), string(suggestedPersons), StatusReview, s.stamp(), id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	if err := replacePersons(ctx, tx, id, c.Persons); err != nil {
+	if err := replacePersons(ctx, tx, id, persons); err != nil {
 		return err
 	}
 	if err := replaceCategories(ctx, tx, id, c.Places, c.Topics); err != nil {
@@ -770,7 +802,8 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 	return s.Entry(ctx, id)
 }
 
-// Confirm marks one of the user's reviewed entries as final.
+// Confirm marks one of the user's reviewed entries as final and remembers
+// the relations and names of its persons for the user's next entries.
 func (s *Store) Confirm(ctx context.Context, id, userID int64) (Entry, error) {
 	e, err := s.own(ctx, id, userID)
 	if err != nil {
@@ -786,9 +819,26 @@ func (s *Store) Confirm(ctx context.Context, id, userID int64) (Entry, error) {
 		return e, invalid("text_required", nil, "the entry has no text")
 	}
 	if e.Status == StatusReview {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return e, err
+		}
+		defer tx.Rollback()
 		now := s.stamp()
-		if err := s.exec(ctx, `UPDATE entries SET status = ?, confirmed_at = ?, updated_at = ? WHERE id = ?`,
-			StatusConfirmed, now, now, id); err != nil {
+		// The status condition keeps a requeue between the check above and
+		// this update from being overwritten.
+		res, err := tx.ExecContext(ctx, `UPDATE entries SET status = ?, confirmed_at = ?, updated_at = ?
+			WHERE id = ? AND status = ?`, StatusConfirmed, now, now, id, StatusReview)
+		if err != nil {
+			return e, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return e, conflict("not_in_review", nil, "only entries in review can be confirmed")
+		}
+		if err := remember(ctx, tx, userID, e.Persons, now); err != nil {
+			return e, err
+		}
+		if err := tx.Commit(); err != nil {
 			return e, err
 		}
 	}
