@@ -993,3 +993,29 @@ func TestKnownPeople(t *testing.T) {
 		t.Fatalf("after deleting: %+v", people)
 	}
 }
+
+func TestCorrectionStats(t *testing.T) {
+	e, admin, o := omaConfirms(t)
+	o.fail("GET", "/api/stats/corrections", nil, http.StatusForbidden, "admins_only")
+	admin.fail("GET", "/api/stats/corrections?since=gestern", nil, http.StatusBadRequest, "invalid_since")
+	res, err := admin.http.Get(e.srv.URL + "/api/stats/corrections")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	for _, private := range []string{"Omas Geheimnis", "Gertrud", "Lena", "Breslau", "Fotoalbum"} {
+		if strings.Contains(string(raw), private) {
+			t.Fatalf("stats reveal %q: %s", private, raw)
+		}
+	}
+	var stats store.CorrectionStats
+	if err := json.Unmarshal(raw, &stats); err != nil {
+		t.Fatal(err)
+	}
+	if stats.Mood.Total != 1 || stats.Mood.Changed != 1 || stats.Mood.Changes[0] != (store.ChangeCount{
+		From: "positive", To: "informative", Count: 1}) || stats.Persons.Total != 1 ||
+		stats.Persons.RelationChanged != 1 || stats.Kind.Changed != 0 {
+		t.Fatalf("stats: %s", raw)
+	}
+}
