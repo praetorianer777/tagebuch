@@ -4,12 +4,14 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/praetorianer777/tagebuch/internal/category"
 	"github.com/praetorianer777/tagebuch/internal/kin"
 )
 
@@ -56,6 +58,20 @@ type Entry struct {
 	SuggestedFamily *bool    `json:"suggestedFamily"`
 	ConfirmedAt     *string  `json:"confirmedAt"`
 	Persons         []Person `json:"persons"`
+	// Kind is category.KindDiary or category.KindMemory; Period, a GEDCOM
+	// date, is only set for memories.
+	Kind   string   `json:"kind"`
+	Period string   `json:"period"`
+	Places []string `json:"places"`
+	// Topics are in the order of category.Topics.
+	Topics []string `json:"topics"`
+	// The model's proposal; SuggestedKind is empty and SuggestedPlaces and
+	// SuggestedTopics are nil for entries classified before it was asked
+	// for them.
+	SuggestedKind   string   `json:"suggestedKind"`
+	SuggestedPeriod string   `json:"suggestedPeriod"`
+	SuggestedPlaces []string `json:"suggestedPlaces"`
+	SuggestedTopics []string `json:"suggestedTopics"`
 }
 
 // VisibleTo reports whether a user may read the entry: its owner always,
@@ -79,7 +95,8 @@ func (s *Store) stamp() string { return s.now().UTC().Format(time.RFC3339) }
 
 const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), coalesce(u.username, ''), e.shared,
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
-	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at`
+	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
+	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id`
 
@@ -88,12 +105,26 @@ type scanner interface{ Scan(...any) error }
 func scanEntry(row scanner) (Entry, error) {
 	var e Entry
 	var suggested sql.NullBool
-	var confirmed sql.NullString
+	var confirmed, places, topics sql.NullString
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
-		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed)
+		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
+	}
+	if err != nil {
+		return e, err
+	}
+	if places.Valid {
+		if err := json.Unmarshal([]byte(places.String), &e.SuggestedPlaces); err != nil {
+			return e, fmt.Errorf("entry %d: suggested places: %w", e.ID, err)
+		}
+	}
+	if topics.Valid {
+		if err := json.Unmarshal([]byte(topics.String), &e.SuggestedTopics); err != nil {
+			return e, fmt.Errorf("entry %d: suggested topics: %w", e.ID, err)
+		}
 	}
 	if suggested.Valid {
 		e.SuggestedFamily = &suggested.Bool
@@ -102,7 +133,9 @@ func scanEntry(row scanner) (Entry, error) {
 		e.ConfirmedAt = &confirmed.String
 	}
 	e.Persons = []Person{}
-	return e, err
+	e.Places = []string{}
+	e.Topics = []string{}
+	return e, nil
 }
 
 // NewEntry describes an uploaded recording.
@@ -157,9 +190,9 @@ func (s *Store) Entry(ctx context.Context, id int64) (Entry, error) {
 	if err != nil {
 		return e, err
 	}
-	persons, err := s.persons(ctx, []int64{id})
-	e.Persons = append(e.Persons, persons[id]...)
-	return e, err
+	list := []Entry{e}
+	err = s.fillDetails(ctx, list, `entry_id = ?`, id)
+	return list[0], err
 }
 
 // EntryFor returns an entry the user may read, or ErrNotFound.
@@ -181,30 +214,88 @@ func (s *Store) own(ctx context.Context, id, userID int64) (Entry, error) {
 	return e, err
 }
 
-func (s *Store) persons(ctx context.Context, ids []int64) (map[int64][]Person, error) {
-	out := map[int64][]Person{}
-	if len(ids) == 0 {
-		return out, nil
+// fillDetails loads the persons, places and topics of the listed entries.
+// cond selects their rows by entry_id, so a caller can pick them by an id
+// list or, for long lists, by owner: an IN list could exceed SQLite's
+// variable limit.
+func (s *Store) fillDetails(ctx context.Context, list []Entry, cond string, args ...any) error {
+	if len(list) == 0 {
+		return nil
 	}
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
+	index := make(map[int64]*Entry, len(list))
+	for i := range list {
+		index[list[i].ID] = &list[i]
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT entry_id, mention, name, relation FROM entry_persons
-		WHERE entry_id IN (?`+strings.Repeat(",?", len(ids)-1)+`) ORDER BY entry_id, position`, args...)
+		WHERE `+cond+` ORDER BY entry_id, position`, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
 		var p Person
 		if err := rows.Scan(&id, &p.Mention, &p.Name, &p.Relation); err != nil {
-			return nil, err
+			return err
 		}
-		out[id] = append(out[id], p)
+		if e := index[id]; e != nil {
+			e.Persons = append(e.Persons, p)
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT entry_id, name FROM entry_places WHERE `+cond+`
+		ORDER BY entry_id, position`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return err
+		}
+		if e := index[id]; e != nil {
+			e.Places = append(e.Places, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT entry_id, topic FROM entry_topics WHERE `+cond, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var topic string
+		if err := rows.Scan(&id, &topic); err != nil {
+			return err
+		}
+		if e := index[id]; e != nil {
+			e.Topics = append(e.Topics, topic)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, e := range index {
+		slices.SortFunc(e.Topics, func(a, b string) int {
+			return slices.Index(category.Topics, a) - slices.Index(category.Topics, b)
+		})
+	}
+	return nil
+}
+
+func idsCond(list []Entry) (string, []any) {
+	args := make([]any, len(list))
+	for i, e := range list {
+		args[i] = e.ID
+	}
+	return `entry_id IN (?` + strings.Repeat(",?", len(list)-1) + `)`, args
 }
 
 // Filter narrows ListEntries and Persons; zero values do not filter,
@@ -221,7 +312,13 @@ type Filter struct {
 	// Person keeps entries mentioning someone with this name or mention,
 	// ignoring case.
 	Person string
-	Limit  int
+	// Kind keeps diary entries or memories.
+	Kind string
+	// Topic keeps entries with this topic.
+	Topic string
+	// Place keeps entries naming this place, ignoring case.
+	Place string
+	Limit int
 }
 
 // where is the single place that decides which entries a filter may see.
@@ -254,14 +351,33 @@ func (f Filter) where() (string, []any, error) {
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		where = append(where, `(e.text LIKE ? ESCAPE '\' OR e.title LIKE ? ESCAPE '\' OR e.id IN
-			(SELECT entry_id FROM entry_persons WHERE mention LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\'))`)
+			(SELECT entry_id FROM entry_persons WHERE mention LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\')
+			OR e.id IN (SELECT entry_id FROM entry_places WHERE name LIKE ? ESCAPE '\'))`)
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
-		args = append(args, like, like, like, like)
+		args = append(args, like, like, like, like, like)
 	}
 	if p := strings.TrimSpace(f.Person); p != "" {
 		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE lower(name) = lower(?)
 			OR lower(mention) = lower(?))`)
 		args = append(args, p, p)
+	}
+	if f.Kind != "" {
+		if !category.ValidKind(f.Kind) {
+			return "", nil, unknownKind(f.Kind)
+		}
+		where = append(where, `e.kind = ?`)
+		args = append(args, f.Kind)
+	}
+	if f.Topic != "" {
+		if !category.ValidTopic(f.Topic) {
+			return "", nil, unknownTopic(f.Topic)
+		}
+		where = append(where, `e.id IN (SELECT entry_id FROM entry_topics WHERE topic = ?)`)
+		args = append(args, f.Topic)
+	}
+	if p := strings.Join(strings.Fields(f.Place), " "); p != "" {
+		where = append(where, `e.id IN (SELECT entry_id FROM entry_places WHERE lower(name) = lower(?))`)
+		args = append(args, p)
 	}
 	return strings.Join(where, ` AND `), args, nil
 }
@@ -293,23 +409,18 @@ func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]
 	}
 	defer rows.Close()
 	list := []Entry{}
-	var ids []int64
 	for rows.Next() {
 		e, err := scanEntry(rows)
 		if err != nil {
 			return nil, err
 		}
 		list = append(list, e)
-		ids = append(ids, e.ID)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	if err := rows.Err(); err != nil || len(list) == 0 {
+		return list, err
 	}
-	persons, err := s.persons(ctx, ids)
-	for i := range list {
-		list[i].Persons = append(list[i].Persons, persons[list[i].ID]...)
-	}
-	return list, err
+	cond, args := idsCond(list)
+	return list, s.fillDetails(ctx, list, cond, args...)
 }
 
 // AllEntries returns every entry of the user, oldest recording first,
@@ -332,27 +443,7 @@ func (s *Store) AllEntries(ctx context.Context, userID int64) ([]Entry, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// One query by owner instead of an IN list, which could exceed SQLite's
-	// variable limit for a long diary.
-	prows, err := s.db.QueryContext(ctx, `SELECT p.entry_id, p.mention, p.name, p.relation FROM entry_persons p
-		JOIN entries e ON e.id = p.entry_id WHERE e.user_id = ? ORDER BY p.entry_id, p.position`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer prows.Close()
-	persons := map[int64][]Person{}
-	for prows.Next() {
-		var id int64
-		var p Person
-		if err := prows.Scan(&id, &p.Mention, &p.Name, &p.Relation); err != nil {
-			return nil, err
-		}
-		persons[id] = append(persons[id], p)
-	}
-	for i := range list {
-		list[i].Persons = append(list[i].Persons, persons[list[i].ID]...)
-	}
-	return list, prows.Err()
+	return list, s.fillDetails(ctx, list, `entry_id IN (SELECT id FROM entries WHERE user_id = ?)`, userID)
 }
 
 // SnapshotTo writes a consistent copy of the whole database to path, which
@@ -420,12 +511,26 @@ func (s *Store) SaveTranscript(ctx context.Context, id int64, transcript string)
 		transcript, transcript, StatusTranscribed, s.stamp(), id)
 }
 
-// Classification is what the model proposed for an entry.
+// Classification is what the model proposed for an entry, with Kind,
+// Period, Places and Topics already cleaned up as package category
+// describes.
 type Classification struct {
 	Title   string
 	Mood    string
 	Family  bool
 	Persons []Person
+	Kind    string
+	Period  string
+	Places  []string
+	Topics  []string
+}
+
+func jsonList(list []string) string {
+	if list == nil {
+		list = []string{}
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
 }
 
 // SaveClassification stores the proposal both as suggestion and as the
@@ -436,9 +541,17 @@ func (s *Store) SaveClassification(ctx context.Context, id int64, c Classificati
 		return err
 	}
 	defer tx.Rollback()
+	if !category.ValidKind(c.Kind) {
+		c.Kind = category.KindDiary
+	}
+	if c.Kind == category.KindDiary {
+		c.Period = ""
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE entries SET title = ?, mood = ?, family = ?, suggested_mood = ?,
-		suggested_family = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
-		c.Title, c.Mood, c.Family, c.Mood, c.Family, StatusReview, s.stamp(), id)
+		suggested_family = ?, kind = ?, period = ?, suggested_kind = ?, suggested_period = ?, suggested_places = ?,
+		suggested_topics = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
+		c.Title, c.Mood, c.Family, c.Mood, c.Family, c.Kind, c.Period, c.Kind, c.Period, jsonList(c.Places),
+		jsonList(c.Topics), StatusReview, s.stamp(), id)
 	if err != nil {
 		return err
 	}
@@ -448,7 +561,32 @@ func (s *Store) SaveClassification(ctx context.Context, id int64, c Classificati
 	if err := replacePersons(ctx, tx, id, c.Persons); err != nil {
 		return err
 	}
+	if err := replaceCategories(ctx, tx, id, c.Places, c.Topics); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+func replaceCategories(ctx context.Context, tx *sql.Tx, id int64, places, topics []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM entry_places WHERE entry_id = ?`, id); err != nil {
+		return err
+	}
+	for i, p := range places {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO entry_places (entry_id, position, name) VALUES (?, ?, ?)`,
+			id, i, p); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM entry_topics WHERE entry_id = ?`, id); err != nil {
+		return err
+	}
+	for _, t := range topics {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO entry_topics (entry_id, topic) VALUES (?, ?)`,
+			id, t); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func replacePersons(ctx context.Context, tx *sql.Tx, id int64, persons []Person) error {
@@ -489,7 +627,8 @@ func (s *Store) Requeue(ctx context.Context, id, userID int64) error {
 
 var errProcessing = conflict("entry_processing", nil, "the entry is still being processed")
 
-// EntryInput is what the owner can change on an entry.
+// EntryInput is what the owner can change on an entry. An empty Kind
+// means a diary entry, whose Period is dropped.
 type EntryInput struct {
 	Title   string   `json:"title"`
 	Text    string   `json:"text"`
@@ -497,6 +636,18 @@ type EntryInput struct {
 	Family  bool     `json:"family"`
 	Shared  bool     `json:"shared"`
 	Persons []Person `json:"persons"`
+	Kind    string   `json:"kind"`
+	Period  string   `json:"period"`
+	Places  []string `json:"places"`
+	Topics  []string `json:"topics"`
+}
+
+func unknownKind(k string) error {
+	return invalid("unknown_kind", map[string]any{"kind": k}, "unknown kind %q", k)
+}
+
+func unknownTopic(t string) error {
+	return invalid("unknown_topic", map[string]any{"topic": t}, "unknown topic %q", t)
 }
 
 func (in *EntryInput) validate() error {
@@ -520,6 +671,45 @@ func (in *EntryInput) validate() error {
 		if !kin.Valid(p.Relation) {
 			return invalid("unknown_relation", map[string]any{"relation": p.Relation}, "unknown relation %q", p.Relation)
 		}
+	}
+	return in.validateCategories()
+}
+
+func (in *EntryInput) validateCategories() error {
+	if in.Kind == "" {
+		in.Kind = category.KindDiary
+	}
+	if !category.ValidKind(in.Kind) {
+		return unknownKind(in.Kind)
+	}
+	period, err := category.NormalizePeriod(in.Period)
+	if err != nil {
+		return invalid("invalid_period", map[string]any{"period": in.Period}, "period %q is not a GEDCOM date",
+			in.Period)
+	}
+	in.Period = period
+	if in.Kind == category.KindDiary {
+		in.Period = ""
+	}
+	topics, unknown := category.CleanTopics(in.Topics)
+	if unknown != "" {
+		return unknownTopic(unknown)
+	}
+	if len(topics) > category.MaxTopics {
+		return invalid("too_many_topics", map[string]any{"max": category.MaxTopics}, "at most %d topics",
+			category.MaxTopics)
+	}
+	in.Topics = topics
+	in.Places = category.CleanPlaces(in.Places)
+	for _, p := range in.Places {
+		if len([]rune(p)) > category.MaxPlaceLength {
+			return invalid("place_too_long", map[string]any{"max": category.MaxPlaceLength},
+				"place names have at most %d characters", category.MaxPlaceLength)
+		}
+	}
+	if len(in.Places) > category.MaxPlaces {
+		return invalid("too_many_places", map[string]any{"max": category.MaxPlaces}, "at most %d places",
+			category.MaxPlaces)
 	}
 	return nil
 }
@@ -548,8 +738,8 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 	// The status condition closes the gap to the worker requeueing the
 	// entry between the check above and this update.
 	res, err := tx.ExecContext(ctx, `UPDATE entries SET title = ?, text = ?, mood = ?, family = ?, shared = ?,
-		updated_at = ? WHERE id = ? AND status NOT IN (?, ?)`, in.Title, in.Text, in.Mood, in.Family, in.Shared,
-		s.stamp(), id, StatusQueued, StatusTranscribed)
+		kind = ?, period = ?, updated_at = ? WHERE id = ? AND status NOT IN (?, ?)`, in.Title, in.Text, in.Mood,
+		in.Family, in.Shared, in.Kind, in.Period, s.stamp(), id, StatusQueued, StatusTranscribed)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -557,6 +747,9 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 		return Entry{}, errProcessing
 	}
 	if err := replacePersons(ctx, tx, id, in.Persons); err != nil {
+		return Entry{}, err
+	}
+	if err := replaceCategories(ctx, tx, id, in.Places, in.Topics); err != nil {
 		return Entry{}, err
 	}
 	if err := tx.Commit(); err != nil {
