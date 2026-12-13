@@ -20,7 +20,13 @@ export function Journal({ scope }: { scope: Scope }) {
   const place = params.get('place') ?? ''
   const kind = params.get('kind') ?? ''
   const topic = params.get('topic') ?? ''
+  const gotree = scope === 'mine' ? (params.get('gotree') ?? '') : ''
   const query = useDeferredValue(q)
+  const gotreeMe = useQuery({
+    queryKey: ['gotree-me'],
+    queryFn: ({ signal }) => api.gotreeMe(signal),
+    enabled: scope === 'mine',
+  })
 
   const set = (key: string, value: string) =>
     setParams(
@@ -40,6 +46,7 @@ export function Journal({ scope }: { scope: Scope }) {
   if (place) filter.place = place
   if (kind) filter.kind = kind
   if (topic) filter.topic = topic
+  if (gotree) filter.gotree = gotree
   const list = useQuery({
     queryKey: ['entries', 'journal', filter],
     queryFn: ({ signal }) => api.entries(filter, signal),
@@ -115,6 +122,16 @@ export function Journal({ scope }: { scope: Scope }) {
         >
           {t.journal.memories}
         </button>
+        {(gotreeMe.data?.configured || gotree) && (
+          <button
+            type="button"
+            aria-pressed={gotree === 'pending'}
+            className={`${chip(gotree === 'pending')} shrink-0`}
+            onClick={() => set('gotree', gotree === 'pending' ? '' : 'pending')}
+          >
+            {t.journal.notInGoTree}
+          </button>
+        )}
         <span className="relative inline-flex shrink-0">
           <select
             aria-label={t.journal.topic}
@@ -143,7 +160,7 @@ export function Journal({ scope }: { scope: Scope }) {
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && list.data.length === 0 && (
         <p className="text-muted">
-          {q || mood || family || person || place || kind || topic
+          {q || mood || family || person || place || kind || topic || gotree
             ? t.journal.noMatch
             : scope === 'family'
               ? t.journal.noneShared

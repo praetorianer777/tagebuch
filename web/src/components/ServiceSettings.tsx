@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
-import { api, type PullLine, type Setting } from '../api/client'
+import { ApiError, api, type PullLine, type Setting, type TestResult } from '../api/client'
 import { useI18n } from '../i18n'
+import type { Messages } from '../i18n/en'
 import { errorText } from '../lib/errors'
 import { card, field, hint, primary, textButton } from '../lib/ui'
 
 const groups = [
   { service: 'stt', names: ['sttUrl', 'sttModel', 'sttLanguage', 'sttKey'] },
   { service: 'llm', names: ['llmApi', 'llmUrl', 'llmModel', 'llmKey'] },
+  { service: 'gotree', names: ['gotreeUrl', 'gotreeToken'] },
 ] as const
 
 /** Admin form for the transcription and language model services. */
@@ -60,6 +62,7 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
       {groups.map((g) => (
         <fieldset key={g.service} className="space-y-3 rounded-xl border border-line p-4">
           <legend className="px-1 font-semibold">{t.settings.groups[g.service]}</legend>
+          {g.service === 'gotree' && <p className={hint}>{t.settings.gotreeHint}</p>}
           {g.names.map((name) => {
             const s = byName[name]
             if (!s) return null
@@ -141,7 +144,15 @@ function SettingsForm({ settings }: { settings: Setting[] }) {
   )
 }
 
-function ServiceTest({ service }: { service: 'stt' | 'llm' }) {
+/** The test's detail in the interface language when the server gave a code for it. */
+function testDetail(t: Messages, r: TestResult) {
+  if (r.code === 'gotree_ok')
+    return t.settings.gotreeOk(String(r.params?.version ?? ''), Number(r.params?.persons ?? 0))
+  if (r.code) return errorText(t, new ApiError(0, r.detail, r.code, r.params))
+  return r.detail
+}
+
+function ServiceTest({ service }: { service: 'stt' | 'llm' | 'gotree' }) {
   const { t } = useI18n()
   const test = useMutation({ mutationFn: () => api.testService(service) })
   return (
@@ -159,7 +170,7 @@ function ServiceTest({ service }: { service: 'stt' | 'llm' }) {
       </div>
       {test.data && (
         <p role="status" className={`mt-1 text-sm break-words ${test.data.ok ? 'text-success' : 'text-danger'}`}>
-          {test.data.ok ? '✓' : '✗'} {test.data.detail} ({test.data.seconds.toFixed(1)} s)
+          {test.data.ok ? '✓' : '✗'} {testDetail(t, test.data)} ({test.data.seconds.toFixed(1)} s)
         </p>
       )}
       {test.isError && <p className="mt-1 text-sm text-danger">{errorText(t, test.error)}</p>}
