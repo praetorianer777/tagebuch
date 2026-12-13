@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-13
+
 ### Added
 
 - The account page and the login show the Tagebuch version, and the server's version too when the installed app
