@@ -18,6 +18,12 @@ import (
 	"github.com/praetorianer777/tagebuch/internal/store"
 )
 
+// exportedMemory is people.json.
+type exportedMemory struct {
+	People []store.KnownPerson `json:"people"`
+	Groups []store.PersonGroup `json:"groups"`
+}
+
 type exportedEntry struct {
 	store.Entry
 	Audio    string `json:"audio"`
@@ -25,8 +31,8 @@ type exportedEntry struct {
 }
 
 // export streams the user's own entries as a ZIP: per entry the recording
-// and a Markdown file, plus entries.json and people.json, the person
-// memory. Shared entries of others are not part of it; they belong to
+// and a Markdown file, plus entries.json and people.json, the person and
+// group memory. Shared entries of others are not part of it; they belong to
 // their authors' exports.
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
@@ -36,6 +42,11 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	people, err := s.Store.KnownPersons(r.Context(), user.ID)
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	groups, err := s.Store.KnownGroups(r.Context(), user.ID)
 	if err != nil {
 		s.respond(w, 0, nil, err)
 		return
@@ -71,7 +82,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	}
 	enc = json.NewEncoder(pw)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(people); err != nil {
+	if err := enc.Encode(exportedMemory{People: people, Groups: groups}); err != nil {
 		fail(err)
 		return
 	}

@@ -735,7 +735,7 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	if !strings.Contains(string(files[list[0].Markdown]), "Fotoalbum") {
 		t.Fatalf("markdown %q: %s", list[0].Markdown, files[list[0].Markdown])
 	}
-	if len(files) != 4 || strings.TrimSpace(string(files["people.json"])) != "[]" {
+	if len(files) != 4 || strings.Join(strings.Fields(string(files["people.json"])), "") != `{"people":[],"groups":[]}` {
 		t.Fatalf("export has %d files, want 4; people.json: %s", len(files), files["people.json"])
 	}
 	for name, b := range files {
@@ -748,11 +748,14 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	if err := json.Unmarshal(files["entries.json"], &list); err != nil || len(list) != 1 || list[0].ID != shared.ID {
 		t.Fatalf("oma's export: %+v %v", list, err)
 	}
-	var people []store.KnownPerson
-	if err := json.Unmarshal(files["people.json"], &people); err != nil || len(people) != 2 ||
-		people[0].Key != "gertrud" || people[1].Key != "uroma gertrud" ||
-		people[1].Relation != "great-grandmother" {
-		t.Fatalf("oma's people.json: %+v %v", people, err)
+	var memory struct {
+		People []store.KnownPerson `json:"people"`
+		Groups []store.PersonGroup `json:"groups"`
+	}
+	if err := json.Unmarshal(files["people.json"], &memory); err != nil || len(memory.People) != 2 ||
+		memory.People[0].Key != "gertrud" || memory.People[1].Key != "uroma gertrud" ||
+		memory.People[1].Relation != "great-grandmother" || memory.Groups == nil {
+		t.Fatalf("oma's people.json: %+v %v", memory, err)
 	}
 }
 
@@ -1017,5 +1020,82 @@ func TestCorrectionStats(t *testing.T) {
 		From: "positive", To: "informative", Count: 1}) || stats.Persons.Total != 1 ||
 		stats.Persons.RelationChanged != 1 || stats.Kind.Changed != 0 {
 		t.Fatalf("stats: %s", raw)
+	}
+}
+
+func TestGroups(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	admin.call("POST", "/api/users", store.UserInput{Username: "oma", DisplayName: "Oma Hilde", Password: "kuchen123"},
+		http.StatusCreated, nil)
+	o := e.login("oma", "kuchen123")
+	var entry store.Entry
+	o.upload("o-1", webm, http.StatusCreated, &entry)
+	e.work()
+	path := fmt.Sprintf("/api/entries/%d", entry.ID)
+	o.call("GET", path, nil, http.StatusOK, &entry)
+
+	kids := []store.GroupMember{{Name: "Greta", Relation: "daughter"}, {Name: "Max", Relation: "son"}}
+	in := store.EntryInput{Title: entry.Title, Text: entry.Text, Mood: entry.Mood, Kind: entry.Kind,
+		Period: entry.Period, Places: entry.Places, Topics: entry.Topics, Persons: []store.Person{
+			entry.Persons[0],
+			{Mention: "die Kinder", Name: "Greta", Relation: "daughter", Group: "die Kinder"},
+			{Mention: "die Kinder", Name: "Max", Relation: "son", Group: "die Kinder"},
+		}}
+	in.Groups = []store.GroupSplit{{Mention: "die Kinder"}}
+	o.fail("PUT", path, in, http.StatusBadRequest, "group_empty")
+	in.Groups = []store.GroupSplit{{Mention: "die Kinder", Members: []store.GroupMember{{Name: "Greta",
+		Relation: "enkelin"}}}}
+	o.fail("PUT", path, in, http.StatusBadRequest, "unknown_relation")
+	in.Groups = []store.GroupSplit{{Mention: "die Kinder", Members: kids}}
+	o.call("PUT", path, in, http.StatusOK, &entry)
+	if len(entry.PendingGroups) != 1 || entry.Persons[1].Group != "die Kinder" {
+		t.Fatalf("after saving: %+v", entry)
+	}
+
+	// A web app from before groups sends no groups field: the split stays.
+	old := map[string]any{"title": entry.Title, "text": entry.Text, "mood": entry.Mood, "persons": entry.Persons}
+	o.call("PUT", path, old, http.StatusOK, &entry)
+	if len(entry.PendingGroups) != 1 || entry.Kind != "memory" {
+		t.Fatalf("old client: %+v", entry)
+	}
+	o.call("POST", path+"/confirm", nil, http.StatusOK, &entry)
+
+	var list []store.PersonGroup
+	o.call("GET", "/api/me/groups", nil, http.StatusOK, &list)
+	if len(list) != 1 || list[0].Key != "die kinder" || list[0].Count != 1 || !slices.Equal(list[0].Members, kids) {
+		t.Fatalf("oma's groups: %+v", list)
+	}
+	admin.call("GET", "/api/me/groups", nil, http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("admin sees oma's groups: %+v", list)
+	}
+	admin.fail("PUT", "/api/me/groups/die%20kinder", map[string]any{"members": kids}, http.StatusNotFound,
+		"unknown_group")
+	admin.fail("DELETE", "/api/me/groups/die%20kinder", nil, http.StatusNotFound, "unknown_group")
+	o.fail("PUT", "/api/me/groups/die%20kinder", map[string]any{"members": []any{}}, http.StatusBadRequest,
+		"group_empty")
+	o.fail("PUT", "/api/me/groups/die%20kinder", map[string]any{"members": []map[string]string{{"name": ""}}},
+		http.StatusBadRequest, "group_member_empty")
+	three := append(slices.Clone(kids), store.GroupMember{Name: "Tom", Relation: "grandson"})
+	var g store.PersonGroup
+	o.call("PUT", "/api/me/groups/die%20kinder", map[string]any{"members": three}, http.StatusOK, &g)
+	if g.Key != "die kinder" || g.Count != 1 || !slices.Equal(g.Members, three) {
+		t.Fatalf("edited group: %+v", g)
+	}
+
+	var memory struct {
+		Groups []store.PersonGroup `json:"groups"`
+	}
+	if err := json.Unmarshal(o.zip("/api/export")["people.json"], &memory); err != nil ||
+		len(memory.Groups) != 1 || !slices.Equal(memory.Groups[0].Members, three) {
+		t.Fatalf("people.json groups: %+v %v", memory, err)
+	}
+
+	o.call("DELETE", "/api/me/groups/die%20kinder", nil, http.StatusOK, nil)
+	o.fail("DELETE", "/api/me/groups/die%20kinder", nil, http.StatusNotFound, "unknown_group")
+	o.call("GET", "/api/me/groups", nil, http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("after deleting: %+v", list)
 	}
 }
