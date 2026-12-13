@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added
+
+- Confirmed family entries can be sent to GoTree, the family tree app, as stories with their recording and
+  transcript. An admin sets GoTree's address and an API token with access “edit” under ⚙ → Services → GoTree (or
+  with `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`); “Test connection” says whether GoTree answers and
+  whether the token is wrong or may only read. GoTree needs a version after 0.1.0.
+
+- Under ⚙ → GoTree each account searches the family tree and picks who it is there. That person becomes the
+  author of the stories it sends, and relations such as “Oma” are looked up from them.
+
+- “Send to GoTree” on a confirmed family entry first shows the story and, for each person in the entry, who in the
+  tree fits name and relation; one match is chosen for you, otherwise you pick someone or leave the person out.
+  Your choices are remembered for the next entries. Sending again replaces the story; links added in GoTree stay,
+  and if the story was edited in GoTree since, you are asked before it is overwritten. Unshared entries become
+  stories only GoTree's editors can read. A recording too large for GoTree is left out and the entry says so.
+
+- Entries sent to GoTree are marked “In GoTree”, or “Changed since sent” once you edit them, and the diary filter
+  “Not yet in GoTree” lists the family entries still to send.
+
 ## [0.6.1] - 2026-12-13
 
 ### Added

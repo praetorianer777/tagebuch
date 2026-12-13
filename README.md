@@ -58,6 +58,11 @@ accounts, but shows only numbers and fixed values such as moods and relations �
 counts only entries classified after the model was first asked for it (people: from this version on). Also as
 JSON: `GET /api/stats/corrections?since=YYYY-MM-DD`.
 
+**GoTree.** Confirmed family entries can be sent to [GoTree](https://github.com/praetorianer777/GoTree), the
+family tree app, as stories linked to the people they are about, with the recording and its transcript. Sending is
+manual, from the entry, and only its author can do it; see “Sending entries to GoTree” below and
+[docs/gotree-bridge.md](docs/gotree-bridge.md).
+
 Several people: everyone has their own account and diary. Entries are private – admins do not see them either –
 and can be shared with the family one by one; confirmed shared entries of all accounts appear under “Family”.
 An admin creates the accounts in the app (⚙ top right). The “People” tab of the diary and family views lists
@@ -179,6 +184,7 @@ can download it there, so `ollama pull` is not needed.
 | Transcription | `TAGEBUCH_STT_URL`, `TAGEBUCH_STT_MODEL`, `TAGEBUCH_STT_KEY`, `TAGEBUCH_STT_LANGUAGE` | `http://localhost:8000`, `deepdml/faster-whisper-large-v3-turbo-ct2`, –, detected |
 | Language model (`ollama` or `openai`-compatible) | `TAGEBUCH_LLM_API`, `TAGEBUCH_LLM_URL`, `TAGEBUCH_LLM_MODEL`, `TAGEBUCH_LLM_KEY` | `ollama`, `http://localhost:11434`, `qwen3.5:4b`, – |
 | Largest recording (MB) | `TAGEBUCH_MAX_UPLOAD_MB` | `200` |
+| GoTree address and API token (role `edit`) | `TAGEBUCH_GOTREE_URL`, `TAGEBUCH_GOTREE_TOKEN` | –, – (off) |
 
 Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
 wrong on short recordings.
@@ -188,6 +194,24 @@ many cores the two services take (default 4).
 
 With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `latest-cpu`,
 `WHISPER__INFERENCE_DEVICE` set to `cuda`, `WHISPER__COMPUTE_TYPE` to `float16`, and give both services the GPU.
+
+### Sending entries to GoTree
+
+1. GoTree needs a version that takes stories by external id, i.e. a version after 0.1.0.
+2. In GoTree, under **Settings → API tokens**, create a token with access **edit** (named e.g. “Tagebuch”; every
+   change Tagebuch makes shows under that name in GoTree's change log). A read token is not enough.
+3. In Tagebuch, an admin enters GoTree's address and the token under ⚙ → Services → GoTree (or sets
+   `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`) and presses “Test connection”: it reports an unreachable
+   server, a wrong or read-only token and a GoTree that is too old. The token is never shown again or logged.
+4. Each account picks who it is in the tree under ⚙ → GoTree. That person becomes the stories' author, and
+   relations in the entries (“Oma”) are taken from them.
+5. On a confirmed family entry, “Send to GoTree” shows the story and, for each person in the entry, the people in
+   the tree who fit; pick or leave out, then send. Sending again replaces the story. The diary filter “Not yet in
+   GoTree” lists the family entries that were never sent or changed since.
+
+Unshared entries become private stories in GoTree, which every editor of the tree can read; shared ones become
+family stories. Nothing is ever created among GoTree's people, and deleting an entry in Tagebuch keeps its story
+in GoTree.
 
 ## Testing on a phone
 
