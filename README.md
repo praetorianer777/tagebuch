@@ -37,7 +37,7 @@ not the memory. The account page lists the remembered people; remove one that is
 includes them as `people.json`.
 
 **Groups.** A mention of several people (“die Kinder”, “Oma und Opa”, “the kids”) first becomes one person.
-“Split into people” on that row picks who it stands for – known people as buttons, others by name and relation –
+“Split into people” on that row (offered on rows without a name) picks who it stands for – known people as buttons, others by name and relation –
 and replaces the row by one per person. The new rows keep the mention, so the entry still says how they were
 named and the search for “Kinder” finds it; a hint “from “die Kinder”” marks them, and “Undo split” puts the
 single row back. Confirming the entry remembers the group under the lowercased mention and its named members as

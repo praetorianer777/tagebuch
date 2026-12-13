@@ -309,7 +309,8 @@ function EntryForm({ entry }: { entry: Entry }) {
                   </div>
                 ) : (
                   splitting !== i &&
-                  p.mention.trim() && (
+                  p.mention.trim() &&
+                  !p.name.trim() && (
                     <button
                       type="button"
                       className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}

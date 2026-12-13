@@ -72,6 +72,7 @@ const withKids: Entry = {
   persons: [
     { mention: 'die Kinder', name: '', relation: 'child' },
     { mention: 'Papa', name: '', relation: 'father' },
+    { mention: 'Oma Hilde', name: 'Hilde', relation: 'grandmother' },
   ],
   suggestedPersons: [
     { mention: 'die Kinder', name: '', relation: 'child' },
@@ -162,7 +163,10 @@ describe('EntryPage', () => {
   it('splits a group mention into known and new people', async () => {
     current = withKids
     renderEntry(withKids)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Split into people' }))[0] as HTMLElement)
+    // Only rows without a name are offered for splitting: “die Kinder” and “Papa”, not Hilde.
+    const splits = await screen.findAllByRole('button', { name: 'Split into people' })
+    expect(splits).toHaveLength(2)
+    fireEvent.click(splits[0] as HTMLElement)
     const editor = screen.getByRole('region', { name: 'Who is “die Kinder”?' })
     expect(within(editor).getByText('Nobody chosen yet.')).toBeInTheDocument()
     const greta = await within(editor).findByRole('button', { name: 'Greta (Daughter)' })
@@ -181,8 +185,10 @@ describe('EntryPage', () => {
       'Greta',
       'Max',
       '',
+      'Hilde',
     ])
     expect(screen.getAllByRole('button', { name: 'Undo split' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Split into people' })).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(sent).toHaveLength(1))
@@ -190,6 +196,7 @@ describe('EntryPage', () => {
       { mention: 'die Kinder', name: 'Greta', relation: 'daughter', group: 'die Kinder' },
       { mention: 'die Kinder', name: 'Max', relation: 'son', group: 'die Kinder' },
       { mention: 'Papa', name: '', relation: 'father' },
+      { mention: 'Oma Hilde', name: 'Hilde', relation: 'grandmother' },
     ])
     expect(sent[0]?.groups).toEqual([
       {
@@ -219,6 +226,7 @@ describe('EntryPage', () => {
     expect(screen.getAllByRole('textbox', { name: 'Mention' }).map((x) => (x as HTMLInputElement).value)).toEqual([
       'die Kinder',
       'Papa',
+      'Oma Hilde',
     ])
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
@@ -230,6 +238,7 @@ describe('EntryPage', () => {
         { mention: 'die Kinder', name: 'Greta', relation: 'daughter', group: 'die Kinder' },
         { mention: 'die Kinder', name: 'Max', relation: 'son', group: 'die Kinder' },
         { mention: 'Papa', name: '', relation: 'father' },
+        { mention: 'Oma Hilde', name: 'Hilde', relation: 'grandmother' },
       ],
     }
     renderEntry(current)
