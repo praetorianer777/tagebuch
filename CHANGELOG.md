@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
 ### Added
 
 - Confirmed family entries can be sent to GoTree, the family tree app, as stories with their recording and
