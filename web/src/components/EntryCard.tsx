@@ -90,6 +90,17 @@ export function EntryCard({
           </span>
         )}
         <MemoryBadge kind={entry.kind} period={entry.period} />
+        {entry.gotree && (
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+              entry.gotree.changed
+                ? 'border border-amber-500 text-amber-900 dark:text-amber-100'
+                : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100'
+            }`}
+          >
+            {entry.gotree.changed ? t.card.changedSinceSent : t.card.inGoTree}
+          </span>
+        )}
         <TopicBadges topics={entry.topics} />
       </div>
       {statusText[entry.status] && (

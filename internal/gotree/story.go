@@ -1,11 +1,12 @@
 // Package gotree prepares the hand-over of confirmed family entries to
-// GoTree, the family tree app, as stories. docs/gotree-bridge.md describes
-// the flow and the API contract; nothing here talks to GoTree yet.
+// GoTree, the family tree app, as stories, and talks to GoTree's API.
+// docs/gotree-bridge.md describes the flow and the API contract.
 package gotree
 
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -92,6 +93,23 @@ type Mapping struct {
 // ExternalID is the stable id of an entry in GoTree.
 func ExternalID(source string, entryID int64) string {
 	return fmt.Sprintf("tagebuch:%s:%d", source, entryID)
+}
+
+// ChoiceKey is the key under which an account's pick of a GoTree person
+// for a mention is remembered. The relation is part of it, so that Greta the
+// daughter and Greta the cousin stay apart.
+func ChoiceKey(m Mention) string {
+	return store.MemoryKey(m.Name) + "|" + m.Relation
+}
+
+// UploadName is the file name a recording is sent to GoTree under. GoTree
+// takes a WebM file for a video unless its name ends in .weba.
+func UploadName(audioPath, mime string) string {
+	base := filepath.Base(audioPath)
+	if mime == "audio/webm" {
+		return strings.TrimSuffix(base, filepath.Ext(base)) + ".weba"
+	}
+	return base
 }
 
 // Eligible reports whether an entry may be handed over.

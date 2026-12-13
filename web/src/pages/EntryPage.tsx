@@ -3,6 +3,7 @@ import { type Dispatch, Fragment, type SetStateAction, useEffect, useState } fro
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, api, type Entry, type EntryInput, type GroupMember, type Kind, type Person } from '../api/client'
 import { MemoryBadge, MoodBadge } from '../components/EntryCard'
+import { GoTreeSend } from '../components/GoTreeSend'
 import { Icon } from '../components/Icon'
 import { SplitEditor } from '../components/SplitEditor'
 import { useI18n } from '../i18n'
@@ -388,6 +389,8 @@ function EntryForm({ entry }: { entry: Entry }) {
           {save.isSuccess && !dirty ? t.entry.saved : t.entry.save}
         </button>
       </div>
+
+      {confirmed && entry.family && <GoTreeSend entry={entry} dirty={dirty} />}
 
       <div className="border-t border-line pt-3">
         <div className="-mx-2 flex flex-wrap items-center gap-x-6">

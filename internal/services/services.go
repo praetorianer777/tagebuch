@@ -1,5 +1,5 @@
 // Package services connects the transcription and language model services
-// with the settings for them: the environment gives the defaults, an admin
+// with the settings for them, which also hold where GoTree is: the environment gives the defaults, an admin
 // can override each one in the app. Every call reads the current settings,
 // so a change applies to the next entry without a restart.
 package services
@@ -30,13 +30,15 @@ const (
 	LLMURL      = "llmUrl"
 	LLMModel    = "llmModel"
 	LLMKey      = "llmKey"
+	GoTreeURL   = "gotreeUrl"
+	GoTreeToken = "gotreeToken"
 )
 
 // Names are all settings, in the order the app shows them.
-var Names = []string{STTURL, STTModel, STTLanguage, STTKey, LLMAPI, LLMURL, LLMModel, LLMKey}
+var Names = []string{STTURL, STTModel, STTLanguage, STTKey, LLMAPI, LLMURL, LLMModel, LLMKey, GoTreeURL, GoTreeToken}
 
 // Secret reports whether a setting must never be sent back to a browser.
-func Secret(name string) bool { return name == STTKey || name == LLMKey }
+func Secret(name string) bool { return name == STTKey || name == LLMKey || name == GoTreeToken }
 
 // Manager is the transcriber and classifier the worker uses.
 type Manager struct {
@@ -116,6 +118,11 @@ func (m *Manager) Update(ctx context.Context, changes map[string]*string) error 
 func validate(name, v string) error {
 	params := map[string]any{"name": name, "value": v}
 	switch name {
+	case GoTreeURL:
+		if v == "" {
+			return nil
+		}
+		fallthrough
 	case STTURL, LLMURL:
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -174,11 +181,14 @@ func (m *Manager) Classify(ctx context.Context, text string) (ai.Result, error) 
 	return c.Classify(ctx, text)
 }
 
-// TestResult is what a connection test reports.
+// TestResult is what a connection test reports. Code and Params, when
+// set, let the app show Detail in its own language.
 type TestResult struct {
-	OK      bool    `json:"ok"`
-	Detail  string  `json:"detail"`
-	Seconds float64 `json:"seconds"`
+	OK      bool           `json:"ok"`
+	Detail  string         `json:"detail"`
+	Seconds float64        `json:"seconds"`
+	Code    string         `json:"code,omitempty"`
+	Params  map[string]any `json:"params,omitempty"`
 }
 
 // Test sends a small request to the "stt" or "llm" service.

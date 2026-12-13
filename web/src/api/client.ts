@@ -117,6 +117,9 @@ export interface TestResult {
   ok: boolean
   detail: string
   seconds: number
+  /** Set by tests that can say what happened in the app's language, e.g. gotree_read_only. */
+  code?: string
+  params?: ErrorParams
 }
 
 export interface ModelStatus {
@@ -191,6 +194,78 @@ export interface Entry {
   suggestedTopics: string[] | null
   /** The persons as proposed, before the person memory filled in relations; null for older entries. */
   suggestedPersons: Person[] | null
+  /** Set once the owner sent the entry to GoTree; never sent for other people's entries. */
+  gotree?: GoTreeState
+}
+
+/** The recording of an entry in GoTree: sent, pending (story sent, recording still to go), too_large or missing. */
+export type GoTreeAudio = 'sent' | 'pending' | 'too_large' | 'missing'
+
+export interface GoTreeState {
+  storyId: number
+  sentAt: string
+  /** The entry was edited after it was sent. */
+  changed: boolean
+  audio: GoTreeAudio
+}
+
+/** Whether GoTree is set up, and who the account owner is there. */
+export interface GoTreeMe {
+  configured: boolean
+  person: { id: number; name: string } | null
+}
+
+export interface GoTreePerson {
+  id: number
+  name: string
+  sex: string
+  birthDate: string
+  deathDate: string
+}
+
+/** One person of an entry with the GoTree people it may be. */
+export interface GoTreeMention {
+  name: string
+  relation: string
+  /** Fit the relation. */
+  candidates: GoTreePerson[]
+  /** Found by name but do not fit the relation. */
+  others: GoTreePerson[]
+  /** Proposed person, 0 for none. */
+  selected: number
+  /** sent: as picked (or left out) when this entry was last sent; remembered: picked in another entry. */
+  source: '' | 'sent' | 'remembered' | 'match'
+}
+
+export interface GoTreePreview {
+  title: string
+  date: string
+  kind: string
+  mood: string
+  privacy: 'private' | 'family'
+  author: GoTreePerson
+  mentions: GoTreeMention[]
+  sent: {
+    storyId: number
+    sentAt: string
+    audio: GoTreeAudio
+    changedHere: boolean
+    changedThere: boolean
+    goneThere: boolean
+  } | null
+}
+
+export interface GoTreePick {
+  name: string
+  relation: string
+  /** 0 leaves the person out. */
+  personId: number
+}
+
+export interface GoTreeResult {
+  entry: Entry
+  storyId: number
+  audio: GoTreeAudio
 }
 
 export interface EntryInput {
@@ -315,7 +390,7 @@ export const api = {
   deleteUser: (id: number) => request<{ deletedEntries: number }>('DELETE', `/api/users/${id}`),
   settings: (signal?: AbortSignal) => request<Setting[]>('GET', '/api/settings', undefined, signal),
   updateSettings: (changes: Record<string, string | null>) => request<Setting[]>('PUT', '/api/settings', changes),
-  testService: (service: 'stt' | 'llm') => request<TestResult>('POST', `/api/settings/test/${service}`),
+  testService: (service: 'stt' | 'llm' | 'gotree') => request<TestResult>('POST', `/api/settings/test/${service}`),
   modelStatus: (signal?: AbortSignal) => request<ModelStatus>('GET', '/api/settings/model', undefined, signal),
   pullModel,
   status: (signal?: AbortSignal) =>
@@ -332,4 +407,13 @@ export const api = {
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
+  gotreeMe: (signal?: AbortSignal) => request<GoTreeMe>('GET', '/api/me/gotree', undefined, signal),
+  gotreeSearch: (q: string, signal?: AbortSignal) =>
+    request<GoTreePerson[]>('GET', `/api/me/gotree/persons?${new URLSearchParams({ q })}`, undefined, signal),
+  setGotreePerson: (personId: number) => request<GoTreeMe>('PUT', '/api/me/gotree', { personId }),
+  clearGotreePerson: () => request<GoTreeMe>('DELETE', '/api/me/gotree'),
+  gotreePreview: (id: number, signal?: AbortSignal) =>
+    request<GoTreePreview>('GET', `/api/entries/${id}/gotree`, undefined, signal),
+  sendToGotree: (id: number, persons: GoTreePick[], overwrite: boolean) =>
+    request<GoTreeResult>('POST', `/api/entries/${id}/gotree`, { persons, overwrite }),
 }

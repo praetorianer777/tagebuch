@@ -2,6 +2,7 @@ import { Version } from '../components/Version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api, type User } from '../api/client'
+import { GoTreeSelf } from '../components/GoTreeSelf'
 import { InstallSection } from '../components/Install'
 import { KnownPeople } from '../components/KnownPeople'
 import { ModelAccuracy } from '../components/ModelAccuracy'
@@ -38,6 +39,7 @@ export function Account() {
       <InstallSection />
       <ReminderSettings />
       <KnownPeople />
+      <GoTreeSelf />
       <ChangePassword />
       <Backup />
       {me.isAdmin && <Users />}

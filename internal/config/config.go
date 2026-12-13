@@ -31,6 +31,11 @@ type Config struct {
 	LLMURL   string
 	LLMModel string
 	LLMKey   string
+
+	// GoTreeURL and GoTreeToken (role edit) let accounts send family
+	// entries to GoTree; the hand-over is off without them.
+	GoTreeURL   string
+	GoTreeToken string
 }
 
 // FromEnv builds the configuration from getenv, filling in defaults.
@@ -54,9 +59,11 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		STTLanguage: getenv("TAGEBUCH_STT_LANGUAGE"),
 		LLMAPI:      get("TAGEBUCH_LLM_API", "ollama"),
 		// TAGEBUCH_OLLAMA_URL is what 0.1.0 used.
-		LLMURL:   get("TAGEBUCH_LLM_URL", get("TAGEBUCH_OLLAMA_URL", "http://localhost:11434")),
-		LLMModel: get("TAGEBUCH_LLM_MODEL", "qwen3.5:4b"),
-		LLMKey:   getenv("TAGEBUCH_LLM_KEY"),
+		LLMURL:      get("TAGEBUCH_LLM_URL", get("TAGEBUCH_OLLAMA_URL", "http://localhost:11434")),
+		LLMModel:    get("TAGEBUCH_LLM_MODEL", "qwen3.5:4b"),
+		LLMKey:      getenv("TAGEBUCH_LLM_KEY"),
+		GoTreeURL:   getenv("TAGEBUCH_GOTREE_URL"),
+		GoTreeToken: getenv("TAGEBUCH_GOTREE_TOKEN"),
 	}
 	if c.LLMAPI != "ollama" && c.LLMAPI != "openai" {
 		return c, fmt.Errorf("TAGEBUCH_LLM_API: want ollama or openai, got %q", c.LLMAPI)

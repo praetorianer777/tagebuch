@@ -19,6 +19,7 @@ import (
 	"github.com/praetorianer777/tagebuch/internal/api"
 	"github.com/praetorianer777/tagebuch/internal/archive"
 	"github.com/praetorianer777/tagebuch/internal/backup"
+	"github.com/praetorianer777/tagebuch/internal/bridge"
 	"github.com/praetorianer777/tagebuch/internal/config"
 	"github.com/praetorianer777/tagebuch/internal/db"
 	"github.com/praetorianer777/tagebuch/internal/push"
@@ -126,7 +127,11 @@ func run(log *slog.Logger) error {
 		services.STTURL: cfg.STTURL, services.STTModel: cfg.STTModel, services.STTLanguage: cfg.STTLanguage,
 		services.STTKey: cfg.STTKey, services.LLMAPI: cfg.LLMAPI, services.LLMURL: cfg.LLMURL,
 		services.LLMModel: cfg.LLMModel, services.LLMKey: cfg.LLMKey,
+		services.GoTreeURL: cfg.GoTreeURL, services.GoTreeToken: cfg.GoTreeToken,
 	}}
+	// Entry dates go to GoTree as the day in the server's time zone (TZ).
+	gt := &bridge.Bridge{Store: st, Settings: svc.Current, AudioPath: arch.Path, Location: time.Local,
+		HTTP: &http.Client{Timeout: 20 * time.Minute}}
 	w := worker.New(st, arch.Path, svc, svc, log)
 	go w.Run(ctx)
 
@@ -149,6 +154,7 @@ func run(log *slog.Logger) error {
 			Archive:        arch,
 			DataDir:        cfg.DataDir,
 			Services:       svc,
+			Bridge:         gt,
 			MaxUpload:      int64(cfg.MaxUploadMB) << 20,
 			Frontend:       web.Dist(),
 			Version:        version,

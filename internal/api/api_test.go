@@ -21,9 +21,11 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/praetorianer777/tagebuch/internal/ai"
 	"github.com/praetorianer777/tagebuch/internal/archive"
+	"github.com/praetorianer777/tagebuch/internal/bridge"
 	"github.com/praetorianer777/tagebuch/internal/db"
 	"github.com/praetorianer777/tagebuch/internal/services"
 	"github.com/praetorianer777/tagebuch/internal/store"
@@ -93,6 +95,7 @@ func newEnv(t *testing.T) *env {
 	s := &Server{
 		Version: "1.2.3",
 		Store:   st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		Bridge:         &bridge.Bridge{Store: st, Settings: svc.Current, AudioPath: arch.Path, Location: time.UTC},
 		VAPIDPublicKey: "BTestKey",
 		Frontend:       fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}

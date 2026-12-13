@@ -38,6 +38,10 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) testSettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
+	if chi.URLParam(r, "service") == "gotree" {
+		writeJSON(w, http.StatusOK, s.Bridge.Test(ctx))
+		return
+	}
 	res, err := s.Services.Test(ctx, chi.URLParam(r, "service"))
 	s.respond(w, http.StatusOK, res, err)
 }
