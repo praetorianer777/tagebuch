@@ -32,6 +32,9 @@ type Person struct {
 	Mention  string `json:"mention"`
 	Name     string `json:"name"`
 	Relation string `json:"relation"`
+	// Group is the mention of several people ("die Kinder") this person was
+	// split from; empty for persons mentioned on their own.
+	Group string `json:"group,omitempty"`
 }
 
 // Entry is one recording with its transcript and classification.
@@ -77,6 +80,9 @@ type Entry struct {
 	// owner confirmed earlier; nil for entries classified before they were
 	// kept.
 	SuggestedPersons []Person `json:"suggestedPersons"`
+	// PendingGroups are the group mentions split while the entry is in
+	// review; confirming it teaches them to the group memory.
+	PendingGroups []GroupSplit `json:"pendingGroups"`
 }
 
 // VisibleTo reports whether a user may read the entry: its owner always,
@@ -102,7 +108,7 @@ const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), c
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
 	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
-	e.suggested_persons`
+	e.suggested_persons, e.pending_groups`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id`
 
@@ -111,11 +117,11 @@ type scanner interface{ Scan(...any) error }
 func scanEntry(row scanner) (Entry, error) {
 	var e Entry
 	var suggested sql.NullBool
-	var confirmed, places, topics, persons sql.NullString
+	var confirmed, places, topics, persons, groups sql.NullString
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
-		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons)
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
 	}
@@ -135,6 +141,12 @@ func scanEntry(row scanner) (Entry, error) {
 	if persons.Valid {
 		if err := json.Unmarshal([]byte(persons.String), &e.SuggestedPersons); err != nil {
 			return e, fmt.Errorf("entry %d: suggested persons: %w", e.ID, err)
+		}
+	}
+	e.PendingGroups = []GroupSplit{}
+	if groups.Valid {
+		if err := json.Unmarshal([]byte(groups.String), &e.PendingGroups); err != nil {
+			return e, fmt.Errorf("entry %d: pending groups: %w", e.ID, err)
 		}
 	}
 	if suggested.Valid {
@@ -237,7 +249,7 @@ func (s *Store) fillDetails(ctx context.Context, list []Entry, cond string, args
 	for i := range list {
 		index[list[i].ID] = &list[i]
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT entry_id, mention, name, relation FROM entry_persons
+	rows, err := s.db.QueryContext(ctx, `SELECT entry_id, mention, name, relation, group_mention FROM entry_persons
 		WHERE `+cond+` ORDER BY entry_id, position`, args...)
 	if err != nil {
 		return err
@@ -246,7 +258,7 @@ func (s *Store) fillDetails(ctx context.Context, list []Entry, cond string, args
 	for rows.Next() {
 		var id int64
 		var p Person
-		if err := rows.Scan(&id, &p.Mention, &p.Name, &p.Relation); err != nil {
+		if err := rows.Scan(&id, &p.Mention, &p.Name, &p.Relation, &p.Group); err != nil {
 			return err
 		}
 		if e := index[id]; e != nil {
@@ -546,8 +558,10 @@ func jsonList(list []string) string {
 
 // SaveClassification stores the proposal both as suggestion and as the
 // editable values, and puts the entry up for review. The editable persons
-// get what the owner confirmed about them before (see person memory); the
-// suggested ones stay as proposed, so corrections measure the model.
+// get what the owner confirmed about them before (see person memory), and
+// group mentions the owner confirmed are expanded to their members, which
+// take precedence; the suggested persons stay as proposed, so corrections
+// measure the model.
 func (s *Store) SaveClassification(ctx context.Context, id int64, c Classification) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -573,6 +587,14 @@ func (s *Store) SaveClassification(ctx context.Context, id int64, c Classificati
 	if err != nil {
 		return err
 	}
+	persons, used, err := expandGroups(ctx, tx, userID, persons)
+	if err != nil {
+		return err
+	}
+	pending, err := jsonGroups(used)
+	if err != nil {
+		return err
+	}
 	if !category.ValidKind(c.Kind) {
 		c.Kind = category.KindDiary
 	}
@@ -581,9 +603,10 @@ func (s *Store) SaveClassification(ctx context.Context, id int64, c Classificati
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE entries SET title = ?, mood = ?, family = ?, suggested_mood = ?,
 		suggested_family = ?, kind = ?, period = ?, suggested_kind = ?, suggested_period = ?, suggested_places = ?,
-		suggested_topics = ?, suggested_persons = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
+		suggested_topics = ?, suggested_persons = ?, pending_groups = ?, status = ?, error = '', updated_at = ?
+		WHERE id = ?`,
 		c.Title, c.Mood, c.Family, c.Mood, c.Family, c.Kind, c.Period, c.Kind, c.Period, jsonList(c.Places),
-		jsonList(c.Topics), string(suggestedPersons), StatusReview, s.stamp(), id)
+		jsonList(c.Topics), string(suggestedPersons), pending, StatusReview, s.stamp(), id)
 	if err != nil {
 		return err
 	}
@@ -621,13 +644,22 @@ func replaceCategories(ctx context.Context, tx *sql.Tx, id int64, places, topics
 	return nil
 }
 
+// jsonGroups encodes pending groups for the database, NULL for none.
+func jsonGroups(groups []GroupSplit) (any, error) {
+	if len(groups) == 0 {
+		return nil, nil
+	}
+	b, err := json.Marshal(groups)
+	return string(b), err
+}
+
 func replacePersons(ctx context.Context, tx *sql.Tx, id int64, persons []Person) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM entry_persons WHERE entry_id = ?`, id); err != nil {
 		return err
 	}
 	for i, p := range persons {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO entry_persons (entry_id, position, mention, name, relation)
-			VALUES (?, ?, ?, ?, ?)`, id, i, p.Mention, p.Name, p.Relation); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO entry_persons (entry_id, position, mention, name, relation,
+			group_mention) VALUES (?, ?, ?, ?, ?, ?)`, id, i, p.Mention, p.Name, p.Relation, p.Group); err != nil {
 			return err
 		}
 	}
@@ -672,18 +704,21 @@ func (s *Store) RequeueFailed(ctx context.Context, userID int64) (int64, error) 
 var errProcessing = conflict("entry_processing", nil, "the entry is still being processed")
 
 // EntryInput is what the owner can change on an entry. An empty Kind
-// means a diary entry, whose Period is dropped.
+// means a diary entry, whose Period is dropped. Groups replaces the
+// entry's pending groups; nil keeps them, so that a client which does not
+// know about groups cannot drop them.
 type EntryInput struct {
-	Title   string   `json:"title"`
-	Text    string   `json:"text"`
-	Mood    string   `json:"mood"`
-	Family  bool     `json:"family"`
-	Shared  bool     `json:"shared"`
-	Persons []Person `json:"persons"`
-	Kind    string   `json:"kind"`
-	Period  string   `json:"period"`
-	Places  []string `json:"places"`
-	Topics  []string `json:"topics"`
+	Title   string       `json:"title"`
+	Text    string       `json:"text"`
+	Mood    string       `json:"mood"`
+	Family  bool         `json:"family"`
+	Shared  bool         `json:"shared"`
+	Persons []Person     `json:"persons"`
+	Kind    string       `json:"kind"`
+	Period  string       `json:"period"`
+	Places  []string     `json:"places"`
+	Topics  []string     `json:"topics"`
+	Groups  []GroupSplit `json:"groups"`
 }
 
 func unknownKind(k string) error {
@@ -703,6 +738,7 @@ func (in *EntryInput) validate() error {
 	for i := range in.Persons {
 		p := &in.Persons[i]
 		p.Mention, p.Name = strings.TrimSpace(p.Mention), strings.TrimSpace(p.Name)
+		p.Group = strings.Join(strings.Fields(p.Group), " ")
 		if p.Mention == "" && p.Name == "" {
 			return invalid("person_empty", map[string]any{"number": i + 1}, "person %d has neither mention nor name", i+1)
 		}
@@ -715,6 +751,13 @@ func (in *EntryInput) validate() error {
 		if !kin.Valid(p.Relation) {
 			return invalid("unknown_relation", map[string]any{"relation": p.Relation}, "unknown relation %q", p.Relation)
 		}
+	}
+	if in.Groups != nil {
+		groups, err := cleanSplits(in.Groups)
+		if err != nil {
+			return err
+		}
+		in.Groups = groups
 	}
 	return in.validateCategories()
 }
@@ -796,6 +839,18 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 	if err := replaceCategories(ctx, tx, id, in.Places, in.Topics); err != nil {
 		return Entry{}, err
 	}
+	// A confirmed entry has taught the memory already; splits made later
+	// are kept in its persons only.
+	if in.Groups != nil && e.Status != StatusConfirmed {
+		pending, err := jsonGroups(in.Groups)
+		if err != nil {
+			return Entry{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE entries SET pending_groups = ? WHERE id = ?`, pending,
+			id); err != nil {
+			return Entry{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return Entry{}, err
 	}
@@ -803,7 +858,8 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 }
 
 // Confirm marks one of the user's reviewed entries as final and remembers
-// the relations and names of its persons for the user's next entries.
+// the relations and names of its persons, and the group mentions split in
+// it, for the user's next entries.
 func (s *Store) Confirm(ctx context.Context, id, userID int64) (Entry, error) {
 	e, err := s.own(ctx, id, userID)
 	if err != nil {
@@ -827,15 +883,18 @@ func (s *Store) Confirm(ctx context.Context, id, userID int64) (Entry, error) {
 		now := s.stamp()
 		// The status condition keeps a requeue between the check above and
 		// this update from being overwritten.
-		res, err := tx.ExecContext(ctx, `UPDATE entries SET status = ?, confirmed_at = ?, updated_at = ?
-			WHERE id = ? AND status = ?`, StatusConfirmed, now, now, id, StatusReview)
+		res, err := tx.ExecContext(ctx, `UPDATE entries SET status = ?, confirmed_at = ?, updated_at = ?,
+			pending_groups = NULL WHERE id = ? AND status = ?`, StatusConfirmed, now, now, id, StatusReview)
 		if err != nil {
 			return e, err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return e, conflict("not_in_review", nil, "only entries in review can be confirmed")
 		}
-		if err := remember(ctx, tx, userID, e.Persons, now); err != nil {
+		if err := remember(ctx, tx, userID, e.Persons, e.PendingGroups, now); err != nil {
+			return e, err
+		}
+		if err := rememberGroups(ctx, tx, userID, e.PendingGroups, now); err != nil {
 			return e, err
 		}
 		if err := tx.Commit(); err != nil {

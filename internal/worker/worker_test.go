@@ -157,3 +157,54 @@ func TestPersonMemoryBeatsWordList(t *testing.T) {
 		t.Fatalf("suggestion changed by the memory: %+v", next.SuggestedPersons)
 	}
 }
+
+func TestGroupExpandsInNextEntry(t *testing.T) {
+	w, st, id := setup(t,
+		func() (string, error) { return "Die Kinder waren mit Oma im Zoo.", nil },
+		func() (ai.Result, error) {
+			return ai.Result{Mood: "positive", Persons: []ai.Mention{{Mention: "Die Kinder"}, {Mention: "Oma"}}}, nil
+		})
+	ctx := context.Background()
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, _ := st.Entry(ctx, id)
+	if len(e.Persons) != 2 || e.Persons[0].Relation != "child" {
+		t.Fatalf("first entry: %+v", e.Persons)
+	}
+	kids := []store.GroupMember{{Name: "Greta", Relation: "daughter"}, {Name: "Max", Relation: "son"}}
+	split := []store.Person{
+		{Mention: "Die Kinder", Name: "Greta", Relation: "daughter", Group: "Die Kinder"},
+		{Mention: "Die Kinder", Name: "Max", Relation: "son", Group: "Die Kinder"},
+		e.Persons[1],
+	}
+	if _, err := st.UpdateEntry(ctx, id, e.UserID, store.EntryInput{Text: e.Text, Mood: "positive", Persons: split,
+		Groups: []store.GroupSplit{{Mention: "Die Kinder", Members: kids}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Confirm(ctx, id, e.UserID); err != nil {
+		t.Fatal(err)
+	}
+
+	next, _, err := st.CreateEntry(ctx, store.NewEntry{UserID: e.UserID, RecordedAt: time.Now(),
+		AudioPath: "b.webm", AudioMime: "audio/webm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next, _ = st.Entry(ctx, next.ID)
+	if next.Status != store.StatusReview || len(next.Persons) != 3 || next.Persons[0] != split[0] ||
+		next.Persons[1] != split[1] || next.Persons[2].Mention != "Oma" {
+		t.Fatalf("group not expanded: %+v", next.Persons)
+	}
+	if len(next.SuggestedPersons) != 2 || next.SuggestedPersons[0].Relation != "child" ||
+		next.SuggestedPersons[0].Group != "" {
+		t.Fatalf("suggestion changed by the group: %+v", next.SuggestedPersons)
+	}
+}

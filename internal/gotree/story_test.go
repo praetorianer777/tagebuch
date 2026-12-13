@@ -162,6 +162,28 @@ func TestMentions(t *testing.T) {
 	}
 }
 
+// Persons split from a group mention are ordinary persons: each member is
+// looked up and linked on its own.
+func TestFromEntryGroup(t *testing.T) {
+	e := confirmed()
+	e.Persons = []store.Person{
+		{Mention: "die Kinder", Name: "Greta", Relation: "daughter", Group: "die Kinder"},
+		{Mention: "die Kinder", Name: "Max", Relation: "son", Group: "die Kinder"},
+		{Mention: "Oma und Opa", Relation: "grandmother", Group: "Oma und Opa"},
+	}
+	want := []Mention{{"Greta", "daughter"}, {"Max", "son"}, {"", "grandmother"}}
+	if got := Mentions(e); !reflect.DeepEqual(got, want) {
+		t.Fatalf("mentions: %+v", got)
+	}
+	s, err := FromEntry(e, Mapping{Source: "home", Persons: map[Mention]int64{want[0]: 4, want[1]: 5, want[2]: 6}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.Links, []Link{{"person", 4}, {"person", 5}, {"person", 6}}) {
+		t.Fatalf("links: %+v", s.Links)
+	}
+}
+
 func TestRecordingFromEntry(t *testing.T) {
 	e := confirmed()
 	s, err := FromEntry(e, Mapping{Source: "home"})

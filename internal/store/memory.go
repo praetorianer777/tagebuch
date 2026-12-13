@@ -58,17 +58,33 @@ func (s *Store) ForgetPerson(ctx context.Context, userID int64, key string) erro
 // remember stores the confirmed persons of an entry under their mention
 // and, if they have one, their name. Persons left at the unknown relation
 // teach nothing and are skipped, so they cannot overwrite a known relation.
-// An empty name keeps a name remembered before.
-func remember(ctx context.Context, tx *sql.Tx, userID int64, persons []Person, now string) error {
+// An empty name keeps a name remembered before. Persons expanded from a
+// group mention are stored under their name only: the mention stands for
+// the whole group. Named members of the confirmed splits are stored too,
+// each key at most once per entry.
+func remember(ctx context.Context, tx *sql.Tx, userID int64, persons []Person, splits []GroupSplit,
+	now string) error {
 	if userID == 0 {
 		return nil
 	}
+	all := append([]Person(nil), persons...)
+	for _, g := range splits {
+		for _, m := range g.Members {
+			if m.Name != "" {
+				all = append(all, Person{Name: m.Name, Relation: m.Relation, Group: g.Mention})
+			}
+		}
+	}
 	seen := map[string]bool{}
-	for _, p := range persons {
+	for _, p := range all {
 		if p.Relation == kin.Unknown || !kin.Valid(p.Relation) {
 			continue
 		}
-		for _, key := range []string{MemoryKey(p.Mention), MemoryKey(p.Name)} {
+		keys := []string{MemoryKey(p.Mention), MemoryKey(p.Name)}
+		if p.Group != "" {
+			keys = keys[1:]
+		}
+		for _, key := range keys {
 			if key == "" || seen[key] {
 				continue
 			}
@@ -111,6 +127,9 @@ func applyMemory(ctx context.Context, tx *sql.Tx, userID int64, persons []Person
 	}
 	for i := range out {
 		p := &out[i]
+		if p.Group != "" {
+			continue
+		}
 		known, ok, err := lookup(MemoryKey(p.Mention))
 		if err == nil && !ok {
 			known, ok, err = lookup(MemoryKey(p.Name))
