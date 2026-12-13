@@ -30,7 +30,7 @@ describe('groups', () => {
       { mention: 'Oma und Opa', name: '', relation: 'grandfather', group: 'Oma und Opa' },
       { mention: 'DIE KINDER', name: 'Max', relation: 'son', group: 'DIE KINDER' },
     ]
-    expect(groupsOf(persons)).toEqual([
+    expect(groupsOf(persons, new Set(['oma und opa']))).toEqual([
       {
         mention: 'die Kinder',
         members: [
@@ -38,7 +38,7 @@ describe('groups', () => {
           { name: 'Max', relation: 'son' },
         ],
       },
-      { mention: 'Oma und Opa', members: [{ name: '', relation: 'grandfather' }] },
+      { mention: 'Oma und Opa', members: [{ name: '', relation: 'grandfather' }], source: 'split' },
     ])
   })
 

@@ -43,13 +43,17 @@ export function undoSplit(persons: Person[], group: string, original: Person): P
   return rest
 }
 
-/** The splits the persons show, for the entry update; persons with neither name nor relation are left out. */
-export function groupsOf(persons: Person[]): GroupSplit[] {
+/**
+ * The splits the persons show, for the entry update; persons with neither name nor relation are left out. Groups
+ * whose key is in splitNow were split by the user in this edit and replace the remembered group when confirmed.
+ */
+export function groupsOf(persons: Person[], splitNow: ReadonlySet<string> = new Set()): GroupSplit[] {
   const out = new Map<string, GroupSplit>()
   for (const p of persons) {
     if (!p.group || (!p.name.trim() && p.relation === 'unknown')) continue
     const key = groupKey(p.group)
-    const g = out.get(key) ?? { mention: p.group, members: [] }
+    const g: GroupSplit = out.get(key) ?? { mention: p.group, members: [] }
+    if (splitNow.has(key)) g.source = 'split'
     g.members.push({ name: p.name.trim(), relation: p.relation })
     out.set(key, g)
   }

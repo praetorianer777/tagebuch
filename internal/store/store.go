@@ -842,7 +842,7 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 	// A confirmed entry has taught the memory already; splits made later
 	// are kept in its persons only.
 	if in.Groups != nil && e.Status != StatusConfirmed {
-		pending, err := jsonGroups(in.Groups)
+		pending, err := jsonGroups(withSources(in.Groups, e.PendingGroups))
 		if err != nil {
 			return Entry{}, err
 		}

@@ -21,6 +21,8 @@ export interface GroupMember {
 export interface GroupSplit {
   mention: string
   members: GroupMember[]
+  /** “split” when the user split the mention in this edit; left out, the server keeps the source it has. */
+  source?: 'split' | 'memory'
 }
 
 /** What the account confirmed a group mention stands for: key is the lowercased mention. */

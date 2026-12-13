@@ -100,7 +100,8 @@ function EntryForm({ entry }: { entry: Entry }) {
     void qc.invalidateQueries({ queryKey: ['status'] })
   }
 
-  const update = () => api.update(entry.id, { ...form, groups: groupsOf(form.persons) })
+  const update = () =>
+    api.update(entry.id, { ...form, groups: groupsOf(form.persons, new Set(Object.keys(splitFrom))) })
   const save = useMutation({
     mutationFn: update,
     onSuccess: done,

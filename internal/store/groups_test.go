@@ -67,7 +67,8 @@ func TestGroupMemory(t *testing.T) {
 	}
 	saved := save(t, st, e1, split, []store.GroupSplit{{Mention: " die  Kinder ", Members: kids}})
 	if !reflect.DeepEqual(saved.Persons, split) ||
-		!reflect.DeepEqual(saved.PendingGroups, []store.GroupSplit{{Mention: "die Kinder", Members: kids}}) {
+		!reflect.DeepEqual(saved.PendingGroups, []store.GroupSplit{{Mention: "die Kinder", Members: kids,
+			Source: store.SourceSplit}}) {
 		t.Fatalf("saved: %+v / %+v", saved.Persons, saved.PendingGroups)
 	}
 	if len(groups(t, st, anna)) != 0 {
@@ -111,7 +112,8 @@ func TestGroupMemory(t *testing.T) {
 	if !reflect.DeepEqual(e2.Persons, want) || !reflect.DeepEqual(e2.SuggestedPersons, proposed) {
 		t.Fatalf("second entry:\npersons   %+v\nsuggested %+v", e2.Persons, e2.SuggestedPersons)
 	}
-	if !reflect.DeepEqual(e2.PendingGroups, []store.GroupSplit{{Mention: "DIE KINDER", Members: kids}}) {
+	if !reflect.DeepEqual(e2.PendingGroups, []store.GroupSplit{{Mention: "DIE KINDER", Members: kids,
+		Source: store.SourceMemory}}) {
 		t.Fatalf("expanded group not pending: %+v", e2.PendingGroups)
 	}
 
@@ -122,8 +124,8 @@ func TestGroupMemory(t *testing.T) {
 		t.Fatalf("bob's entry used anna's groups: %+v", b)
 	}
 
-	// Confirming the expanded entry counts the group; a changed split
-	// replaces the members.
+	// Confirming the expanded entry counts the group; adding someone to an
+	// expanded group grows it.
 	confirmWith(t, st, e2, e2.Persons)
 	if g := groups(t, st, anna)["die kinder"]; g.Count != 2 || !reflect.DeepEqual(g.Members, kids) {
 		t.Fatalf("after second confirmation: %+v", g)
@@ -235,5 +237,52 @@ func TestEditGroups(t *testing.T) {
 	}
 	if err := st.ForgetGroup(ctx, anna, "die kinder"); code(err) != "unknown_group" {
 		t.Fatalf("forgetting twice: %v", err)
+	}
+}
+
+func TestMemoryExpansionDoesNotShrink(t *testing.T) {
+	st, anna := setup(t)
+	ctx := context.Background()
+	learn := func(members []store.GroupMember) {
+		e := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "die Kinder"}}})
+		save(t, st, e, e.Persons, []store.GroupSplit{{Mention: "die Kinder", Members: members,
+			Source: store.SourceSplit}})
+		if _, err := st.Confirm(ctx, e.ID, anna); err != nil {
+			t.Fatal(err)
+		}
+	}
+	learn(kids)
+
+	// Max was not there that day: the remembered group stays as it was.
+	e := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "die Kinder"}}})
+	if e.PendingGroups[0].Source != store.SourceMemory {
+		t.Fatalf("pending: %+v", e.PendingGroups)
+	}
+	save(t, st, e, e.Persons[:1], []store.GroupSplit{{Mention: "die Kinder", Members: kids[:1]}})
+	if _, err := st.Confirm(ctx, e.ID, anna); err != nil {
+		t.Fatal(err)
+	}
+	if g := groups(t, st, anna)["die kinder"]; g.Count != 1 || !reflect.DeepEqual(g.Members, kids) {
+		t.Fatalf("shrunk: %+v", g)
+	}
+
+	// Someone added to the expansion grows the group.
+	e = classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "die Kinder"}}})
+	more := append(append([]store.GroupMember(nil), kids...), store.GroupMember{Name: "Tom", Relation: "son"})
+	saved := save(t, st, e, e.Persons, []store.GroupSplit{{Mention: "die Kinder", Members: more}})
+	if saved.PendingGroups[0].Source != store.SourceMemory {
+		t.Fatalf("source lost on saving: %+v", saved.PendingGroups)
+	}
+	if _, err := st.Confirm(ctx, e.ID, anna); err != nil {
+		t.Fatal(err)
+	}
+	if g := groups(t, st, anna)["die kinder"]; g.Count != 2 || !reflect.DeepEqual(g.Members, more) {
+		t.Fatalf("not grown: %+v", g)
+	}
+
+	// An explicit split replaces the group, smaller or not.
+	learn(kids[1:])
+	if g := groups(t, st, anna)["die kinder"]; g.Count != 3 || !reflect.DeepEqual(g.Members, kids[1:]) {
+		t.Fatalf("split did not replace: %+v", g)
 	}
 }

@@ -198,6 +198,7 @@ describe('EntryPage', () => {
           { name: 'Greta', relation: 'daughter' },
           { name: 'Max', relation: 'son' },
         ],
+        source: 'split',
       },
     ])
     // Saved, the rows still show where they came from.

@@ -22,6 +22,58 @@ type GroupMember struct {
 type GroupSplit struct {
 	Mention string        `json:"mention"`
 	Members []GroupMember `json:"members"`
+	// Source is SourceSplit or SourceMemory. Clients may leave it out: a
+	// pending group keeps the source it had, a new one is a split.
+	Source string `json:"source,omitempty"`
+}
+
+// Where a pending group came from: the owner split the mention, or the
+// group memory expanded it when the entry was classified.
+const (
+	SourceSplit  = "split"
+	SourceMemory = "memory"
+)
+
+// withSources gives each split its source: as sent, else that of the
+// pending group with the same mention, else SourceSplit.
+func withSources(splits, pending []GroupSplit) []GroupSplit {
+	before := map[string]string{}
+	for _, g := range pending {
+		before[MemoryKey(g.Mention)] = g.Source
+	}
+	for i := range splits {
+		g := &splits[i]
+		if g.Source == SourceSplit || g.Source == SourceMemory {
+			continue
+		}
+		g.Source = before[MemoryKey(g.Mention)]
+		if g.Source != SourceMemory {
+			g.Source = SourceSplit
+		}
+	}
+	return splits
+}
+
+func memberKey(m GroupMember) string {
+	if m.Name != "" {
+		return "name:" + MemoryKey(m.Name)
+	}
+	return "relation:" + m.Relation
+}
+
+// covers reports whether members still holds everyone of stored.
+func covers(members, stored []GroupMember) bool {
+	have := map[string]int{}
+	for _, m := range members {
+		have[memberKey(m)]++
+	}
+	for _, m := range stored {
+		if have[memberKey(m)] == 0 {
+			return false
+		}
+		have[memberKey(m)]--
+	}
+	return true
 }
 
 // PersonGroup is what an account confirmed a group mention stands for: the
@@ -155,12 +207,32 @@ func (s *Store) ForgetGroup(ctx context.Context, userID int64, key string) error
 }
 
 // rememberGroups stores the confirmed splits of an entry in the group
-// memory.
+// memory. A split by the owner replaces the remembered members. An
+// expansion by the memory only counts, or grows the group by people the
+// owner added; with someone taken out (not there that day) the group stays
+// as it was, so it does not shrink by accident.
 func rememberGroups(ctx context.Context, tx *sql.Tx, userID int64, splits []GroupSplit, now string) error {
 	if userID == 0 {
 		return nil
 	}
 	for _, g := range splits {
+		if g.Source == SourceMemory {
+			var raw string
+			err := tx.QueryRowContext(ctx, `SELECT members FROM person_groups WHERE user_id = ? AND key = ?`,
+				userID, MemoryKey(g.Mention)).Scan(&raw)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				stored, err := scanMembers(raw)
+				if err != nil {
+					return err
+				}
+				if !covers(g.Members, stored) {
+					continue
+				}
+			}
+		}
 		raw, err := json.Marshal(g.Members)
 		if err != nil {
 			return err
@@ -207,7 +279,7 @@ func expandGroups(ctx context.Context, tx *sql.Tx, userID int64, persons []Perso
 		}
 		if !usedKeys[key] {
 			usedKeys[key] = true
-			used = append(used, GroupSplit{Mention: p.Mention, Members: found[i]})
+			used = append(used, GroupSplit{Mention: p.Mention, Members: found[i], Source: SourceMemory})
 		}
 	}
 	if used == nil {
