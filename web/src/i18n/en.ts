@@ -74,6 +74,8 @@ export const en = {
     offline: 'The server cannot be reached. Recordings stay on the phone until it is back.',
     offlineMode: 'Offline – recordings are kept on this phone and uploaded when the server is back.',
     retry: 'Try again',
+    version: (v: string) => `Tagebuch ${v}`,
+    versions: (app: string, server: string) => `Tagebuch ${app} · server ${server}`,
     update: 'A new version is available.',
     reload: 'Reload',
     nav: 'Main navigation',

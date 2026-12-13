@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- The account page and the login show the Tagebuch version, and the server's version too when the installed app
+  is an older build than the server.
+
 ### Fixed
+
+- The installed app also opens offline when a reverse proxy refuses access from outside the home network (403)
+  instead of showing only “The server cannot be reached”.
 
 - The installed app no longer stays blank when the server does not answer at all, for example when it is reached
   at a home address over mobile data. The recorder opens at once for the account last used on the phone, and after

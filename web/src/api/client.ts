@@ -155,6 +155,7 @@ export interface ReminderInput extends Reminder {
 export interface AuthState {
   loggedIn: boolean
   user?: User
+  version?: string
 }
 
 export interface Entry {

@@ -58,6 +58,24 @@ describe('App without a server', () => {
     expect(screen.queryByText(/The server cannot be reached/)).not.toBeInTheDocument()
   })
 
+  it('stays usable offline when a proxy outside the home network answers 403', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html><h1>403 Forbidden</h1></html>', { status: 403 })),
+    )
+    renderApp()
+    expect(await screen.findByText(/Offline – recordings are kept on this phone/)).toBeInTheDocument()
+    expect(screen.getByText('What happened today?')).toBeInTheDocument()
+    expect(localStorage.getItem('tagebuch.lastUser')).not.toBeNull()
+  })
+
+  it('shows the app and server versions on the login when they differ', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => server(url, { loggedIn: false, version: '0.6.1' })))
+    renderApp()
+    expect(await screen.findByText('Tagebuch dev · server 0.6.1')).toBeInTheDocument()
+  })
+
   it('shows the unreachable screen when no account is remembered', async () => {
     vi.stubGlobal(
       'fetch',
@@ -133,7 +151,7 @@ function abortSoon() {
   return c.signal
 }
 
-function server(url: string, state: { loggedIn: boolean }) {
+function server(url: string, state: { loggedIn: boolean; version?: string }) {
   if (url === '/api/auth/state') return new Response(JSON.stringify(state), { status: 200 })
   if (!state.loggedIn) return new Response(JSON.stringify({ code: 'login_required' }), { status: 401 })
   return new Response(JSON.stringify(url === '/api/status' ? { counts: {} } : []), { status: 200 })

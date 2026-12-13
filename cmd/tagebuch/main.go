@@ -151,6 +151,7 @@ func run(log *slog.Logger) error {
 			Services:       svc,
 			MaxUpload:      int64(cfg.MaxUploadMB) << 20,
 			Frontend:       web.Dist(),
+			Version:        version,
 			Log:            log,
 			Wake:           w.Wake,
 			VAPIDPublicKey: vapid.Public,

@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // VERSION is the release tag in Docker builds; local builds show "dev".
+  define: { APP_VERSION: JSON.stringify(process.env.VERSION || 'dev') },
   plugins: [
     react(),
     tailwindcss(),

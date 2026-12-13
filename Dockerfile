@@ -4,8 +4,9 @@ FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
+ARG VERSION=dev
 COPY web/ ./
-RUN npm run build
+RUN VERSION=$VERSION npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH VERSION=dev

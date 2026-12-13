@@ -37,6 +37,8 @@ type Server struct {
 	Wake func()
 	// VAPIDPublicKey is the key browsers subscribe to pushes with.
 	VAPIDPublicKey string
+	// Version is the release the server was built from, shown in the app.
+	Version string
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 

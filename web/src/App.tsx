@@ -5,6 +5,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-route
 import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
 import { Icon, type IconName } from './components/Icon'
 import { useI18n } from './i18n'
+import { Version } from './components/Version'
 import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
 import { pageTitle, primary } from './lib/ui'
@@ -75,9 +76,10 @@ export function App() {
       </MeContext.Provider>
     )
   }
-  // A server behind a proxy that is down answers 502/503; that is offline
-  // too. Any other answer is the server speaking.
-  const unreachable = auth.isError && !unauthorized && (!(auth.error instanceof ApiError) || auth.error.status >= 500)
+  // Only our server's own 401 means logged out. Anything else, also a
+  // proxy's 403 page from outside the home network or a 502 while the
+  // server is down, leaves the remembered account usable offline.
+  const unreachable = auth.isError && !unauthorized
   const me = auth.isError ? (unreachable ? rememberedUser() : null) : auth.data.loggedIn ? auth.data.user : undefined
   if (unauthorized || (!auth.isError && !me)) return <Login />
   if (!me) {
@@ -88,6 +90,7 @@ export function App() {
         <button type="button" className={primary} onClick={() => auth.refetch()}>
           {t.app.retry}
         </button>
+        <Version />
       </main>
     )
   }

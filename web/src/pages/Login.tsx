@@ -1,3 +1,4 @@
+import { Version } from '../components/Version'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api } from '../api/client'
@@ -59,6 +60,7 @@ export function Login() {
       <div className="mt-8 text-center">
         <LanguageSelect />
       </div>
+      <Version className="mt-6 text-center" />
     </main>
   )
 }

@@ -13,10 +13,10 @@ import (
 func (s *Server) authState(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.sessionUser(r)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"loggedIn": false})
+		writeJSON(w, http.StatusOK, map[string]any{"loggedIn": false, "version": s.Version})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"loggedIn": true, "user": u})
+	writeJSON(w, http.StatusOK, map[string]any{"loggedIn": true, "user": u, "version": s.Version})
 }
 
 func (s *Server) cookie(r *http.Request, value string, maxAge int) *http.Cookie {
