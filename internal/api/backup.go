@@ -25,8 +25,8 @@ type exportedEntry struct {
 }
 
 // export streams the user's own entries as a ZIP: per entry the recording
-// and a Markdown file, plus entries.json and people.json, the person
-// memory. Shared entries of others are not part of it; they belong to
+// and a Markdown file, plus entries.json, people.json, the person memory,
+// and groups.json, the group memory. Shared entries of others are not part of it; they belong to
 // their authors' exports.
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
@@ -36,6 +36,11 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	people, err := s.Store.KnownPersons(r.Context(), user.ID)
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	groups, err := s.Store.KnownGroups(r.Context(), user.ID)
 	if err != nil {
 		s.respond(w, 0, nil, err)
 		return
@@ -64,16 +69,21 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	pw, err := zw.CreateHeader(&zip.FileHeader{Name: "people.json", Method: zip.Deflate, Modified: time.Now()})
-	if err != nil {
-		fail(err)
-		return
-	}
-	enc = json.NewEncoder(pw)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(people); err != nil {
-		fail(err)
-		return
+	for _, f := range []struct {
+		name string
+		v    any
+	}{{"people.json", people}, {"groups.json", groups}} {
+		fw, err := zw.CreateHeader(&zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: time.Now()})
+		if err != nil {
+			fail(err)
+			return
+		}
+		enc = json.NewEncoder(fw)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(f.v); err != nil {
+			fail(err)
+			return
+		}
 	}
 	for _, e := range list {
 		if r.Context().Err() != nil {

@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Entry, EntryInput } from '../api/client'
+import type { Entry, EntryInput, KnownPerson } from '../api/client'
 import { I18nProvider } from '../i18n'
 import { MeContext } from '../lib/me'
 import { EntryPage } from './EntryPage'
@@ -61,6 +61,25 @@ function renderEntry(entry: Entry) {
   )
 }
 
+const known: KnownPerson[] = [
+  { key: 'die kleine', name: 'Greta', relation: 'daughter', count: 1, updatedAt: '' },
+  { key: 'greta', name: 'Greta', relation: 'daughter', count: 2, updatedAt: '' },
+  { key: 'papa', name: '', relation: 'father', count: 1, updatedAt: '' },
+]
+
+const withKids: Entry = {
+  ...memory,
+  persons: [
+    { mention: 'die Kinder', name: '', relation: 'child' },
+    { mention: 'Papa', name: '', relation: 'father' },
+    { mention: 'Oma Hilde', name: 'Hilde', relation: 'grandmother' },
+  ],
+  suggestedPersons: [
+    { mention: 'die Kinder', name: '', relation: 'child' },
+    { mention: 'Papa', name: '', relation: 'father' },
+  ],
+}
+
 describe('EntryPage', () => {
   let sent: EntryInput[]
   let current: Entry
@@ -75,7 +94,7 @@ describe('EntryPage', () => {
           sent.push(input)
           current = { ...current, ...input, updatedAt: `${current.updatedAt}+` }
         }
-        const body = path === `/api/entries/${current.id}` ? current : []
+        const body = path === `/api/entries/${current.id}` ? current : path === '/api/me/people' ? known : []
         return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
       }),
     )
@@ -139,5 +158,94 @@ describe('EntryPage', () => {
     expect(await screen.findByRole('link', { name: 'Breslau' })).toHaveAttribute('href', '/journal?place=Breslau')
     fireEvent.click(screen.getByRole('button', { name: 'Children' }))
     expect(screen.queryByRole('link', { name: 'Breslau' })).toBeNull()
+  })
+
+  it('splits a group mention into known and new people', async () => {
+    current = withKids
+    renderEntry(withKids)
+    // Only rows without a name are offered for splitting: “die Kinder” and “Papa”, not Hilde.
+    const splits = await screen.findAllByRole('button', { name: 'Split into people' })
+    expect(splits).toHaveLength(2)
+    fireEvent.click(splits[0] as HTMLElement)
+    const editor = screen.getByRole('region', { name: 'Who is “die Kinder”?' })
+    expect(within(editor).getByText('Nobody chosen yet.')).toBeInTheDocument()
+    const greta = await within(editor).findByRole('button', { name: 'Greta (Daughter)' })
+    expect(within(editor).queryByRole('button', { name: /Father/ })).toBeNull()
+    fireEvent.click(greta)
+    expect(greta).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(within(editor).getByRole('textbox', { name: 'Name' }), { target: { value: ' Max ' } })
+    fireEvent.change(within(editor).getByRole('combobox', { name: 'Relation' }), { target: { value: 'son' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Add' }))
+    expect(within(editor).getByText('Max (Son)')).toBeInTheDocument()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+
+    expect(screen.queryByRole('region', { name: /Who is/ })).toBeNull()
+    expect(screen.getAllByText('from “die Kinder”')).toHaveLength(2)
+    expect(screen.getAllByRole('textbox', { name: 'Name' }).map((x) => (x as HTMLInputElement).value)).toEqual([
+      'Greta',
+      'Max',
+      '',
+      'Hilde',
+    ])
+    expect(screen.getAllByRole('button', { name: 'Undo split' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Split into people' })).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]?.persons).toEqual([
+      { mention: 'die Kinder', name: 'Greta', relation: 'daughter', group: 'die Kinder' },
+      { mention: 'die Kinder', name: 'Max', relation: 'son', group: 'die Kinder' },
+      { mention: 'Papa', name: '', relation: 'father' },
+      { mention: 'Oma Hilde', name: 'Hilde', relation: 'grandmother' },
+    ])
+    expect(sent[0]?.groups).toEqual([
+      {
+        mention: 'die Kinder',
+        members: [
+          { name: 'Greta', relation: 'daughter' },
+          { name: 'Max', relation: 'son' },
+        ],
+        source: 'split',
+      },
+    ])
+    // Saved, the rows still show where they came from.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled())
+    expect(screen.getAllByText('from “die Kinder”')).toHaveLength(2)
+  })
+
+  it('undoes a split', async () => {
+    current = withKids
+    renderEntry(withKids)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Split into people' }))[0] as HTMLElement)
+    const editor = screen.getByRole('region', { name: 'Who is “die Kinder”?' })
+    fireEvent.click(await within(editor).findByRole('button', { name: 'Greta (Daughter)' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo split' }))
+    expect(screen.queryByText(/from “die Kinder”/)).toBeNull()
+    expect(screen.getAllByRole('textbox', { name: 'Mention' }).map((x) => (x as HTMLInputElement).value)).toEqual([
+      'die Kinder',
+      'Papa',
+      'Oma Hilde',
+    ])
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('undoes a split the group memory made, back to the suggestion', async () => {
+    current = {
+      ...withKids,
+      persons: [
+        { mention: 'die Kinder', name: 'Greta', relation: 'daughter', group: 'die Kinder' },
+        { mention: 'die Kinder', name: 'Max', relation: 'son', group: 'die Kinder' },
+        { mention: 'Papa', name: '', relation: 'father' },
+        { mention: 'Oma Hilde', name: 'Hilde', relation: 'grandmother' },
+      ],
+    }
+    renderEntry(current)
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo split' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]?.persons).toEqual(withKids.persons)
+    expect(sent[0]?.groups).toEqual([])
   })
 })

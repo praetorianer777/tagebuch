@@ -7,6 +7,30 @@ export interface Person {
   mention: string
   name: string
   relation: string
+  /** The mention of several people (“die Kinder”) this person was split from; absent for persons mentioned on their own. */
+  group?: string
+}
+
+/** One of the people a group mention stands for; name may be empty when the relation says who it is. */
+export interface GroupMember {
+  name: string
+  relation: string
+}
+
+/** A mention split into the people it stands for, sent with an entry update. */
+export interface GroupSplit {
+  mention: string
+  members: GroupMember[]
+  /** “split” when the user split the mention in this edit; left out, the server keeps the source it has. */
+  source?: 'split' | 'memory'
+}
+
+/** What the account confirmed a group mention stands for: key is the lowercased mention. */
+export interface PersonGroup {
+  key: string
+  members: GroupMember[]
+  count: number
+  updatedAt: string
 }
 
 /** Someone mentioned in entries, as listed on the people page. */
@@ -179,6 +203,8 @@ export interface EntryInput {
   period: string
   places: string[]
   topics: string[]
+  /** The splits shown in persons; confirming the entry teaches them. Left out, the server keeps those it has. */
+  groups?: GroupSplit[]
 }
 
 export type ErrorParams = Record<string, string | number>
@@ -271,6 +297,10 @@ export const api = {
     request<ReminderState>('DELETE', `/api/me/reminder?${new URLSearchParams({ endpoint })}`),
   knownPeople: (signal?: AbortSignal) => request<KnownPerson[]>('GET', '/api/me/people', undefined, signal),
   forgetPerson: (key: string) => request<{ deleted: boolean }>('DELETE', `/api/me/people/${encodeURIComponent(key)}`),
+  knownGroups: (signal?: AbortSignal) => request<PersonGroup[]>('GET', '/api/me/groups', undefined, signal),
+  updateGroup: (key: string, members: GroupMember[]) =>
+    request<PersonGroup>('PUT', `/api/me/groups/${encodeURIComponent(key)}`, { members }),
+  forgetGroup: (key: string) => request<{ deleted: boolean }>('DELETE', `/api/me/groups/${encodeURIComponent(key)}`),
   correctionStats: (since: string, signal?: AbortSignal) =>
     request<CorrectionStats>(
       'GET',

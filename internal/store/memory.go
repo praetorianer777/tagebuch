@@ -21,9 +21,37 @@ type KnownPerson struct {
 }
 
 // MemoryKey normalises a mention or name to a person memory key: lower
-// case, surrounding and repeated spaces dropped.
+// case, single spaces, without a leading article or possessive, and with a
+// German dative plural folded ("mit den Kindern", "die Kinder" and "meine
+// Kinder" are one key). The folding only has to be consistent, not
+// grammatical: "Eltern" becomes "elter" both when learning and looking up.
 func MemoryKey(s string) string {
-	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+	toks := strings.Fields(strings.ToLower(s))
+	for len(toks) > 1 && determiners[toks[0]] {
+		toks = toks[1:]
+	}
+	if n := len(toks); n > 0 {
+		last := toks[n-1]
+		if len([]rune(last)) > 4 && (strings.HasSuffix(last, "ern") || strings.HasSuffix(last, "eln")) {
+			toks[n-1] = strings.TrimSuffix(last, "n")
+		}
+	}
+	return strings.Join(toks, " ")
+}
+
+var determiners = map[string]bool{
+	"der": true, "die": true, "das": true, "den": true, "dem": true, "des": true,
+	"ein": true, "eine": true, "einen": true, "einem": true, "einer": true,
+	"mein": true, "meine": true, "meinen": true, "meinem": true, "meiner": true, "meines": true,
+	"unser": true, "unsere": true, "unseren": true, "unserem": true, "unserer": true, "unsres": true,
+	"mit": true, "von": true, "bei": true, "zu": true,
+	"the": true, "a": true, "an": true, "my": true, "our": true, "with": true,
+}
+
+// storedKeys matches a key as listed to the user, also one stored before
+// MemoryKey folded articles and plurals.
+func storedKeys(key string) []string {
+	return []string{strings.ToLower(strings.Join(strings.Fields(key), " ")), MemoryKey(key)}
 }
 
 // KnownPersons lists the user's person memory, ordered by key.
@@ -47,7 +75,8 @@ func (s *Store) KnownPersons(ctx context.Context, userID int64) ([]KnownPerson, 
 
 // ForgetPerson removes one key from the user's person memory.
 func (s *Store) ForgetPerson(ctx context.Context, userID int64, key string) error {
-	err := s.exec(ctx, `DELETE FROM person_memory WHERE user_id = ? AND key = ?`, userID, MemoryKey(key))
+	err := s.exec(ctx, `DELETE FROM person_memory WHERE user_id = ? AND key IN (?, ?)`, userID, storedKeys(key)[0],
+		storedKeys(key)[1])
 	if errors.Is(err, ErrNotFound) {
 		return NewError(ErrNotFound, "unknown_person_memory", "no such remembered person",
 			map[string]any{"key": key})
@@ -58,17 +87,33 @@ func (s *Store) ForgetPerson(ctx context.Context, userID int64, key string) erro
 // remember stores the confirmed persons of an entry under their mention
 // and, if they have one, their name. Persons left at the unknown relation
 // teach nothing and are skipped, so they cannot overwrite a known relation.
-// An empty name keeps a name remembered before.
-func remember(ctx context.Context, tx *sql.Tx, userID int64, persons []Person, now string) error {
+// An empty name keeps a name remembered before. Persons expanded from a
+// group mention are stored under their name only: the mention stands for
+// the whole group. Named members of the confirmed splits are stored too,
+// each key at most once per entry.
+func remember(ctx context.Context, tx *sql.Tx, userID int64, persons []Person, splits []GroupSplit,
+	now string) error {
 	if userID == 0 {
 		return nil
 	}
+	all := append([]Person(nil), persons...)
+	for _, g := range splits {
+		for _, m := range g.Members {
+			if m.Name != "" {
+				all = append(all, Person{Name: m.Name, Relation: m.Relation, Group: g.Mention})
+			}
+		}
+	}
 	seen := map[string]bool{}
-	for _, p := range persons {
+	for _, p := range all {
 		if p.Relation == kin.Unknown || !kin.Valid(p.Relation) {
 			continue
 		}
-		for _, key := range []string{MemoryKey(p.Mention), MemoryKey(p.Name)} {
+		keys := []string{MemoryKey(p.Mention), MemoryKey(p.Name)}
+		if p.Group != "" {
+			keys = keys[1:]
+		}
+		for _, key := range keys {
 			if key == "" || seen[key] {
 				continue
 			}
@@ -111,6 +156,9 @@ func applyMemory(ctx context.Context, tx *sql.Tx, userID int64, persons []Person
 	}
 	for i := range out {
 		p := &out[i]
+		if p.Group != "" {
+			continue
+		}
 		known, ok, err := lookup(MemoryKey(p.Mention))
 		if err == nil && !ok {
 			known, ok, err = lookup(MemoryKey(p.Name))

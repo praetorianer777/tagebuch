@@ -130,3 +130,15 @@ func TestPersonMemory(t *testing.T) {
 		t.Fatal("memory outlived the account")
 	}
 }
+
+func TestMemoryKeyFoldsArticlesAndPlurals(t *testing.T) {
+	for in, want := range map[string]string{
+		"die Kinder": "kinder", "mit den Kindern": "kinder", "meine  Kinder": "kinder", "den Enkeln": "enkel",
+		"unsere Eltern": "elter", "Eltern": "elter", "Oma Gertrud": "oma gertrud", "the kids": "kids",
+		"Die": "die", "Papa": "papa",
+	} {
+		if got := store.MemoryKey(in); got != want {
+			t.Errorf("MemoryKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
