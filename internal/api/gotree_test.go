@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -434,4 +436,98 @@ func TestGoTreeFailures(t *testing.T) {
 	if me.Person != nil {
 		t.Fatalf("me after removing: %+v", me)
 	}
+}
+
+// After a failed recording step or a failed read-back, sending again must
+// not be taken for overwriting an edit made in GoTree.
+func TestGoTreeNoFalseEditAfterFailures(t *testing.T) {
+	_, _, o, fake, path := goTreeSetup(t)
+	send := bridge.SendInput{}
+	var p bridge.Preview
+
+	fake.Do(func(f *gotreetest.Server) { f.FailMediaUpdates = true })
+	o.fail("POST", path+"/gotree", send, http.StatusBadGateway, "gotree_failed")
+	fake.Do(func(f *gotreetest.Server) { f.FailMediaUpdates = false })
+	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
+	if p.Sent == nil || p.Sent.ChangedThere || p.Sent.Audio != store.AudioPending {
+		t.Fatalf("after a failed metadata update: %+v", p.Sent)
+	}
+	var res bridge.Result
+	o.call("POST", path+"/gotree", send, http.StatusOK, &res)
+	if res.Audio != store.AudioSent {
+		t.Fatalf("completing: %+v", res)
+	}
+
+	// The read-back after the send fails: the state stays unverified.
+	calls := 0
+	fake.Do(func(f *gotreetest.Server) {
+		f.FailStoryGet = func(int) bool { calls++; return calls == 2 }
+		for _, st := range f.Stories {
+			st.Media = nil
+		}
+	})
+	o.call("POST", path+"/gotree", send, http.StatusOK, &res)
+	fake.Do(func(f *gotreetest.Server) { f.FailStoryGet = nil })
+	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
+	if p.Sent.ChangedThere {
+		t.Fatalf("unverified state taken for an edit in GoTree: %+v", p.Sent)
+	}
+	o.call("POST", path+"/gotree", send, http.StatusOK, &res)
+
+	// The next send verified it again, so real edits show.
+	var ext string
+	fake.Do(func(f *gotreetest.Server) {
+		for k := range f.Stories {
+			ext = k
+		}
+	})
+	fake.EditStory(ext, 7)
+	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
+	if !p.Sent.ChangedThere {
+		t.Fatalf("edit in GoTree after a verified send not noticed: %+v", p.Sent)
+	}
+}
+
+// A resend with nothing to upload keeps the recording sent before.
+func TestGoTreeResendKeepsRecording(t *testing.T) {
+	e, _, o, fake, path := goTreeSetup(t)
+	var res bridge.Result
+	o.call("POST", path+"/gotree", bridge.SendInput{}, http.StatusOK, &res)
+	first, err := e.store.GoTreeState(context.Background(), res.Entry.ID)
+	if err != nil || first.MediaID == 0 || first.Audio != store.AudioSent {
+		t.Fatalf("first send: %+v %v", first, err)
+	}
+	var entry store.Entry
+	o.call("GET", path, nil, http.StatusOK, &entry)
+	retitle := func(title string) {
+		t.Helper()
+		o.call("PUT", path, store.EntryInput{Title: title, Text: entry.Text, Mood: entry.Mood, Family: true,
+			Persons: entry.Persons, Kind: entry.Kind, Period: entry.Period, Places: entry.Places,
+			Topics: entry.Topics}, http.StatusOK, nil)
+	}
+	check := func(title string) {
+		t.Helper()
+		st, _ := e.store.GoTreeState(context.Background(), res.Entry.ID)
+		if res.Audio != store.AudioSent || st.Audio != store.AudioSent || st.MediaID != first.MediaID {
+			t.Fatalf("recording dropped: result %+v, state %+v", res, st)
+		}
+		fake.Do(func(f *gotreetest.Server) {
+			if m := f.Media[first.MediaID]; m.Metadata.Title != title {
+				t.Errorf("metadata not updated: %+v", m.Metadata)
+			}
+		})
+	}
+
+	fake.Do(func(f *gotreetest.Server) { f.UploadLimit = 10 })
+	retitle("Zu groß")
+	o.call("POST", path+"/gotree", bridge.SendInput{Overwrite: true}, http.StatusOK, &res)
+	check("Zu groß")
+
+	stored, _ := e.store.Entry(context.Background(), res.Entry.ID)
+	if err := os.Remove(filepath.Join(e.root, stored.AudioPath)); err != nil {
+		t.Fatal(err)
+	}
+	retitle("Ohne Datei")
+	o.call("POST", path+"/gotree", bridge.SendInput{Overwrite: true}, http.StatusOK, &res)
+	check("Ohne Datei")
 }

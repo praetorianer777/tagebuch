@@ -313,8 +313,11 @@ func (b *Bridge) start(ctx context.Context, entryID, userID int64) (*job, error)
 
 // changedThere reports whether the story was edited in GoTree since
 // Tagebuch sent it.
+// An empty stored updatedAt means Tagebuch could not read it back after its
+// own last write, so a difference proves nothing.
 func (j *job) changedThere() bool {
-	return j.state != nil && j.remote != nil && j.remote.UpdatedAt != j.state.RemoteUpdatedAt
+	return j.state != nil && j.state.RemoteUpdatedAt != "" && j.remote != nil &&
+		j.remote.UpdatedAt != j.state.RemoteUpdatedAt
 }
 
 // Mention is one person of an entry with the GoTree people it may be.
@@ -575,11 +578,16 @@ func (b *Bridge) Send(ctx context.Context, entryID, userID int64, in SendInput) 
 	if err != nil {
 		return Result{}, upstream(err)
 	}
+	// The recording may still change the story's updatedAt, so the one to
+	// compare with later is read back once Tagebuch is done writing; until
+	// then it stays unverified.
 	st := store.GoTreeState{EntryID: j.entry.ID, StoryID: ref.ID, Audio: store.AudioPending,
-		SentAt: time.Now().UTC().Format(time.RFC3339), RemoteUpdatedAt: ref.UpdatedAt,
-		EntryUpdatedAt: j.entry.UpdatedAt, PersonIDs: sent, Picks: sentPicks}
+		SentAt: time.Now().UTC().Format(time.RFC3339), EntryUpdatedAt: j.entry.UpdatedAt, PersonIDs: sent,
+		Picks: sentPicks}
+	var before store.GoTreeState
 	if j.state != nil {
-		st.MediaID = j.state.MediaID
+		before = *j.state
+		st.MediaID = before.MediaID
 	}
 	if err := b.Store.SaveGoTreeState(ctx, st); err != nil {
 		return Result{}, err
@@ -588,17 +596,21 @@ func (b *Bridge) Send(ctx context.Context, entryID, userID int64, in SendInput) 
 		return Result{}, err
 	}
 
-	st.Audio, st.MediaID, err = b.sendRecording(ctx, j, story, ref.ID)
-	if err != nil {
-		return Result{}, upstream(err)
+	audio, mediaID, recErr := b.sendRecording(ctx, j, story, ref.ID, before)
+	if mediaID != 0 {
+		st.MediaID = mediaID
 	}
-	// Linking the recording may count as a change of the story; the
-	// updatedAt to compare with later is the one after it.
+	if recErr == nil {
+		st.Audio = audio
+	}
 	if after, err := j.c.Story(ctx, j.extID); err == nil {
 		st.RemoteUpdatedAt = after.UpdatedAt
 	}
 	if err := b.Store.SaveGoTreeState(ctx, st); err != nil {
 		return Result{}, err
+	}
+	if recErr != nil {
+		return Result{}, upstream(recErr)
 	}
 	e, err := b.Store.Entry(ctx, j.entry.ID)
 	return Result{Entry: e, StoryID: st.StoryID, Audio: st.Audio}, err
@@ -621,11 +633,26 @@ func mergeLinks(picked []gotree.Link, remote *gotree.StoryRef, state *store.GoTr
 	return out
 }
 
-func (b *Bridge) sendRecording(ctx context.Context, j *job, story gotree.Story, storyID int64) (audio string,
-	mediaID int64, err error) {
+// sendRecording uploads the entry's recording and sets its metadata. It
+// returns the medium once GoTree has it, also when setting the metadata
+// failed. When there is nothing to upload now (file gone, over GoTree's
+// limit) but an earlier send got the recording over, that one is still
+// linked to the story: it counts as sent and gets the current metadata.
+func (b *Bridge) sendRecording(ctx context.Context, j *job, story gotree.Story, storyID int64,
+	before store.GoTreeState) (audio string, mediaID int64, err error) {
+	meta := gotree.RecordingFromEntry(j.entry, story, b.Location)
+	kept := func(audio string) (string, int64, error) {
+		if before.MediaID == 0 {
+			return audio, 0, nil
+		}
+		if err := j.c.UpdateRecording(ctx, before.MediaID, meta); err != nil {
+			return "", before.MediaID, err
+		}
+		return store.AudioSent, before.MediaID, nil
+	}
 	f, err := os.Open(b.AudioPath(j.entry.AudioPath))
 	if errors.Is(err, fs.ErrNotExist) {
-		return store.AudioMissing, 0, nil
+		return kept(store.AudioMissing)
 	}
 	if err != nil {
 		return "", 0, err
@@ -633,13 +660,13 @@ func (b *Bridge) sendRecording(ctx context.Context, j *job, story gotree.Story, 
 	defer f.Close()
 	id, err := j.c.UploadRecording(ctx, storyID, gotree.UploadName(j.entry.AudioPath, j.entry.AudioMime), f)
 	if errors.Is(err, gotree.ErrTooLarge) {
-		return store.AudioTooLarge, 0, nil
+		return kept(store.AudioTooLarge)
 	}
 	if err != nil {
 		return "", 0, err
 	}
-	if err := j.c.UpdateRecording(ctx, id, gotree.RecordingFromEntry(j.entry, story, b.Location)); err != nil {
-		return "", 0, err
+	if err := j.c.UpdateRecording(ctx, id, meta); err != nil {
+		return "", id, err
 	}
 	return store.AudioSent, id, nil
 }

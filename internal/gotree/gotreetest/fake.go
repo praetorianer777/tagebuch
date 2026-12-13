@@ -58,6 +58,12 @@ type Server struct {
 	UploadLimit int
 	// FailUploads makes uploads answer 500.
 	FailUploads bool
+	// FailMediaUpdates makes PUT /api/media/{id} answer 500.
+	FailMediaUpdates bool
+	// FailStoryGet, if set, is asked before each GET of a story by
+	// external id with the number of that GET (from 1); true answers 500.
+	FailStoryGet func(n int) bool
+	storyGets    int
 
 	Persons       map[int64]gotree.PersonRef
 	Relationships map[[2]int64]gotree.Relationship
@@ -239,6 +245,11 @@ func (s *Server) storyJSON(st *Story) map[string]any {
 }
 
 func (s *Server) getStory(w http.ResponseWriter, r *http.Request) {
+	s.storyGets++
+	if s.FailStoryGet != nil && s.FailStoryGet(s.storyGets) {
+		s.fail(w, http.StatusInternalServerError, "database busy")
+		return
+	}
 	if s.Old {
 		s.fail(w, http.StatusNotFound, "not found")
 		return
@@ -352,6 +363,8 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	if st != nil && !slices.Contains(st.Media, id) {
 		st.Media = append(st.Media, id)
+		// Linking a medium may count as a change of the story in GoTree.
+		st.UpdatedAt = s.tick()
 	}
 	s.json(w, status, map[string]any{"id": id, "kind": s.Media[id].Kind, "originalName": s.Media[id].Name})
 }
@@ -361,6 +374,10 @@ func (s *Server) updateMedium(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.Media[id]
 	if !ok {
 		s.fail(w, http.StatusNotFound, "not found")
+		return
+	}
+	if s.FailMediaUpdates {
+		s.fail(w, http.StatusInternalServerError, "disk full")
 		return
 	}
 	var in gotree.Recording
