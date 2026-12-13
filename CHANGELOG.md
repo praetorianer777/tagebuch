@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
 ### Added
 
 - Mentions of several people at once, such as “die Kinder” or “Oma und Opa”, can be split into the people they
