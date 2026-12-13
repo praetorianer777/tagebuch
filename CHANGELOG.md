@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The installed app no longer stays blank when the server does not answer at all, for example when it is reached
+  at a home address over mobile data. The recorder opens at once for the account last used on the phone, and after
+  a few seconds without an answer the offline notice appears; recordings wait on the phone as before.
+
 ## [0.6.0] - 2026-12-13
 
 ### Added

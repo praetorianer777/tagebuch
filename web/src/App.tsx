@@ -17,14 +17,18 @@ import { People } from './pages/People'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
 
+const AUTH_TIMEOUT_MS = 8000
+
 export function App() {
   const { t } = useI18n()
   const qc = useQueryClient()
   // No retries: without a network the app has to open at once, and the
-  // effect below tries again when the connection is back.
+  // effect below tries again when the connection is back. The timeout covers
+  // a server that never answers, such as a home address reached over mobile
+  // data, where the request would otherwise hang for minutes.
   const auth = useQuery({
     queryKey: ['auth'],
-    queryFn: api.authState,
+    queryFn: ({ signal }) => api.authState(AbortSignal.any([signal, AbortSignal.timeout(AUTH_TIMEOUT_MS)])),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   })
@@ -60,7 +64,17 @@ export function App() {
     }
   }, [isError, refetch])
 
-  if (auth.isPending) return null
+  // While the check runs, the remembered account can already record; a
+  // server that answers "logged out" still switches to the login.
+  if (auth.isPending) {
+    const remembered = rememberedUser()
+    if (!remembered) return null
+    return (
+      <MeContext.Provider value={remembered}>
+        <Shell me={remembered} offline={false} />
+      </MeContext.Provider>
+    )
+  }
   // A server behind a proxy that is down answers 502/503; that is offline
   // too. Any other answer is the server speaking.
   const unreachable = auth.isError && !unauthorized && (!(auth.error instanceof ApiError) || auth.error.status >= 500)

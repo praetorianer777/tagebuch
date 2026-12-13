@@ -280,7 +280,7 @@ async function pullModel(onLine: (line: PullLine) => void): Promise<void> {
 }
 
 export const api = {
-  authState: () => request<AuthState>('GET', '/api/auth/state'),
+  authState: (signal?: AbortSignal) => request<AuthState>('GET', '/api/auth/state', undefined, signal),
   login: (username: string, password: string) => request<AuthState>('POST', '/api/auth/login', { username, password }),
   logout: () => request<AuthState>('POST', '/api/auth/logout'),
   changePassword: (current: string, next: string) =>

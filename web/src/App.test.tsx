@@ -37,7 +37,10 @@ describe('App without a server', () => {
     localStorage.clear()
     localStorage.setItem('tagebuch.language', 'en')
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('opens the recorder for the remembered account when the network is down', async () => {
     localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
@@ -81,11 +84,8 @@ describe('App without a server', () => {
   })
 
   it('remembers the account after a successful check and forgets it when logged out', async () => {
-    let state: object = { loggedIn: true, user: { ...user, createdAt: '2026-01-01T00:00:00Z', entries: 3 } }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify(state), { status: 200 })),
-    )
+    let state: { loggedIn: boolean; user?: object } = { loggedIn: true, user: { ...user, createdAt: '2026-01-01T00:00:00Z', entries: 3 } }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => server(url, state)))
     const { unmount } = renderApp()
     await waitFor(() => expect(JSON.parse(localStorage.getItem('tagebuch.lastUser') ?? 'null')).toEqual(user))
     unmount()
@@ -93,4 +93,48 @@ describe('App without a server', () => {
     renderApp()
     await waitFor(() => expect(localStorage.getItem('tagebuch.lastUser')).toBeNull())
   })
+
+  it('opens the recorder at once and goes offline when the server never answers', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    vi.stubGlobal('fetch', vi.fn(silentServer))
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => abortSoon())
+    renderApp()
+    expect(screen.getByText('What happened today?')).toBeInTheDocument()
+    expect(screen.queryByText(/Offline – recordings are kept on this phone/)).not.toBeInTheDocument()
+    expect(await screen.findByText(/Offline – recordings are kept on this phone/)).toBeInTheDocument()
+    expect(screen.getByText('What happened today?')).toBeInTheDocument()
+  })
+
+  it('shows the unreachable screen when the server never answers and no account is remembered', async () => {
+    vi.stubGlobal('fetch', vi.fn(silentServer))
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => abortSoon())
+    renderApp()
+    expect(await screen.findByText(/The server cannot be reached/)).toBeInTheDocument()
+  })
+
+  it('switches from the remembered account to the login when the server says logged out', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => server(url, { loggedIn: false })))
+    renderApp()
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(localStorage.getItem('tagebuch.lastUser')).toBeNull()
+  })
 })
+
+function silentServer(_url: string, init?: RequestInit) {
+  return new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })
+}
+
+function abortSoon() {
+  const c = new AbortController()
+  setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), 20)
+  return c.signal
+}
+
+function server(url: string, state: { loggedIn: boolean }) {
+  if (url === '/api/auth/state') return new Response(JSON.stringify(state), { status: 200 })
+  if (!state.loggedIn) return new Response(JSON.stringify({ code: 'login_required' }), { status: 401 })
+  return new Response(JSON.stringify(url === '/api/status' ? { counts: {} } : []), { status: 200 })
+}
