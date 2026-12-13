@@ -233,7 +233,8 @@ export interface GoTreeMention {
   others: GoTreePerson[]
   /** Proposed person, 0 for none. */
   selected: number
-  source: '' | 'remembered' | 'match'
+  /** sent: as picked (or left out) when this entry was last sent; remembered: picked in another entry. */
+  source: '' | 'sent' | 'remembered' | 'match'
 }
 
 export interface GoTreePreview {

@@ -324,9 +324,10 @@ type Mention struct {
 	// Candidates fit the relation; Others were found by name but do not.
 	Candidates []Person `json:"candidates"`
 	Others     []Person `json:"others"`
-	// Selected is the person proposed, 0 for none; Source says why:
-	// "remembered" (picked for this mention before) or "match" (the only
-	// candidate).
+	// Selected is the person proposed, 0 for none; Source says why: "sent"
+	// (the author's pick for this mention when the entry was last sent,
+	// also when it was left out), "remembered" (picked for this mention in
+	// another entry) or "match" (the only candidate).
 	Selected int64  `json:"selected"`
 	Source   string `json:"source"`
 }
@@ -384,7 +385,20 @@ func (b *Bridge) Preview(ctx context.Context, entryID, userID int64) (Preview, e
 			return Preview{}, upstream(err)
 		}
 		mp := Mention{Name: mention.Name, Relation: mention.Relation, Candidates: list(fit), Others: list(others)}
-		if id := choices[gotree.ChoiceKey(mention)]; id != 0 {
+		key := gotree.ChoiceKey(mention)
+		if id, ok := lastPick(j.state, key); ok {
+			if id == 0 {
+				mp.Source = "sent"
+			} else if pr, err := m.person(ctx, id); err == nil {
+				mp.Selected, mp.Source = id, "sent"
+				if !slices.ContainsFunc(slices.Concat(fit, others), func(x gotree.PersonRef) bool { return x.ID == id }) {
+					mp.Others = append(mp.Others, person(pr))
+				}
+			} else if !errors.Is(err, gotree.ErrNotFound) {
+				return Preview{}, upstream(err)
+			}
+		}
+		if id := choices[key]; mp.Source == "" && id != 0 {
 			if pr, err := m.person(ctx, id); err == nil {
 				mp.Selected, mp.Source = id, "remembered"
 				if !slices.ContainsFunc(slices.Concat(fit, others), func(x gotree.PersonRef) bool { return x.ID == id }) {
@@ -394,12 +408,22 @@ func (b *Bridge) Preview(ctx context.Context, entryID, userID int64) (Preview, e
 				return Preview{}, upstream(err)
 			}
 		}
-		if mp.Selected == 0 && len(fit) == 1 {
+		if mp.Source == "" && len(fit) == 1 {
 			mp.Selected, mp.Source = fit[0].ID, "match"
 		}
 		p.Mentions = append(p.Mentions, mp)
 	}
 	return p, nil
+}
+
+// lastPick returns the author's pick for a mention key at the last send of
+// the entry, if it was sent.
+func lastPick(st *store.GoTreeState, key string) (int64, bool) {
+	if st == nil || st.Picks == nil {
+		return 0, false
+	}
+	id, ok := st.Picks[key]
+	return id, ok
 }
 
 func list(refs []gotree.PersonRef) []Person {
@@ -521,6 +545,12 @@ func (b *Bridge) Send(ctx context.Context, entryID, userID int64, in SendInput) 
 	picks := map[gotree.Mention]int64{}
 	choices := map[string]int64{}
 	mentions := gotree.Mentions(j.entry)
+	// Mentions the author did not send a pick for were left out, which the
+	// next preview has to keep.
+	sentPicks := map[string]int64{}
+	for _, m := range mentions {
+		sentPicks[gotree.ChoiceKey(m)] = 0
+	}
 	for _, p := range in.Persons {
 		mention := gotree.Mention{Name: strings.Join(strings.Fields(p.Name), " "), Relation: p.Relation}
 		if p.PersonID < 0 || !slices.Contains(mentions, mention) {
@@ -528,6 +558,7 @@ func (b *Bridge) Send(ctx context.Context, entryID, userID int64, in SendInput) 
 		}
 		picks[mention] = p.PersonID
 		choices[gotree.ChoiceKey(mention)] = p.PersonID
+		sentPicks[gotree.ChoiceKey(mention)] = p.PersonID
 	}
 	story, err := gotree.FromEntry(j.entry, gotree.Mapping{Source: j.source, Location: b.Location, AuthorID: j.owner.ID,
 		Persons: picks})
@@ -546,7 +577,7 @@ func (b *Bridge) Send(ctx context.Context, entryID, userID int64, in SendInput) 
 	}
 	st := store.GoTreeState{EntryID: j.entry.ID, StoryID: ref.ID, Audio: store.AudioPending,
 		SentAt: time.Now().UTC().Format(time.RFC3339), RemoteUpdatedAt: ref.UpdatedAt,
-		EntryUpdatedAt: j.entry.UpdatedAt, PersonIDs: sent}
+		EntryUpdatedAt: j.entry.UpdatedAt, PersonIDs: sent, Picks: sentPicks}
 	if j.state != nil {
 		st.MediaID = j.state.MediaID
 	}

@@ -105,6 +105,7 @@ function PreviewLoader({
 }
 
 function mentionHint(t: ReturnType<typeof useI18n>['t'], m: GoTreeMention) {
+  if (m.source === 'sent') return m.selected ? t.gotree.sentBefore : t.gotree.leftOutBefore
   if (m.source === 'remembered') return t.gotree.remembered
   if (m.source === 'match') return t.gotree.match
   if (m.candidates.length === 0) return t.gotree.noneFits

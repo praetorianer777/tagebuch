@@ -36,7 +36,10 @@ CREATE TABLE gotree_stories (
     entry_updated_at  TEXT NOT NULL,
     -- JSON array of the GoTree person ids Tagebuch linked; links added in
     -- GoTree are not among them and survive the next send.
-    person_ids        TEXT NOT NULL CHECK (json_type(person_ids) = 'array')
+    person_ids        TEXT NOT NULL CHECK (json_type(person_ids) = 'array'),
+    -- JSON object of what the author picked per mention at the last send,
+    -- by gotree.ChoiceKey, 0 for left out; the next preview starts from it.
+    picks             TEXT NOT NULL DEFAULT '{}' CHECK (json_type(picks) = 'object')
 ) STRICT;
 
 -- +goose Down

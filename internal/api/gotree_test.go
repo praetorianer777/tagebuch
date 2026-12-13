@@ -233,8 +233,11 @@ func TestGoTreeSend(t *testing.T) {
 	}
 
 	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
-	if l := mentionOf(t, p, "daughter"); l.Selected != 5 || l.Source != "remembered" {
-		t.Fatalf("remembered greta: %+v", l)
+	if l := mentionOf(t, p, "daughter"); l.Selected != 5 || l.Source != "sent" {
+		t.Fatalf("greta as sent: %+v", l)
+	}
+	if o := mentionOf(t, p, "grandfather"); o.Selected != 0 || o.Source != "sent" {
+		t.Fatalf("opa left out last time is proposed again: %+v", o)
 	}
 	if p.Sent == nil || p.Sent.StoryID != res.StoryID || p.Sent.ChangedHere || p.Sent.ChangedThere ||
 		p.Sent.GoneThere {
@@ -298,6 +301,61 @@ func TestGoTreeSend(t *testing.T) {
 	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
 	if p.Privacy != "family" {
 		t.Fatalf("shared entry privacy: %s", p.Privacy)
+	}
+}
+
+// A resend starts from the author's picks for this entry, also a person
+// left out; only people added to the entry since are matched afresh.
+func TestGoTreeResendKeepsPicks(t *testing.T) {
+	_, _, o, fake, path := goTreeSetup(t)
+	fake.AddPerson(8, "Max", "Weber", "M")
+	fake.Relate(1, 8, "blood", 0, 1)
+	var entry store.Entry
+	o.call("GET", path, nil, http.StatusOK, &entry)
+	edit := func(persons []store.Person) {
+		t.Helper()
+		o.call("PUT", path, store.EntryInput{Title: entry.Title, Text: entry.Text + " Nachtrag.", Mood: entry.Mood,
+			Family: true, Persons: persons, Kind: entry.Kind, Period: entry.Period, Places: entry.Places,
+			Topics: entry.Topics}, http.StatusOK, nil)
+	}
+	edit(append(entry.Persons, store.Person{Mention: "Max", Name: "Max", Relation: "son"}))
+
+	var p bridge.Preview
+	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
+	if m := mentionOf(t, p, "son"); m.Selected != 8 || m.Source != "match" {
+		t.Fatalf("max before sending: %+v", m)
+	}
+	// Max goes out, Greta goes to the niece; the other mentions are not sent
+	// at all, which leaves them out too.
+	var res bridge.Result
+	o.call("POST", path+"/gotree", bridge.SendInput{Persons: []bridge.Pick{
+		{Name: "Max", Relation: "son", PersonID: 0},
+		{Name: "Greta", Relation: "daughter", PersonID: 5},
+		{Name: "Gertrud", Relation: "great-grandmother", PersonID: 2},
+	}}, http.StatusOK, &res)
+	fake.Do(func(f *gotreetest.Server) {
+		for _, st := range f.Stories {
+			if got := linkIDs(st.Links); !slices.Equal(got, []int64{2, 5}) {
+				t.Errorf("links: %v", got)
+			}
+		}
+	})
+
+	o.call("GET", path, nil, http.StatusOK, &entry)
+	edit(append(entry.Persons, store.Person{Mention: "Karl", Name: "Karl", Relation: "grandfather"}))
+	o.call("GET", path+"/gotree", nil, http.StatusOK, &p)
+	if m := mentionOf(t, p, "son"); m.Selected != 0 || m.Source != "sent" {
+		t.Fatalf("max left out last time: %+v", m)
+	}
+	for _, m := range p.Mentions {
+		switch {
+		case m.Relation == "daughter" && (m.Selected != 5 || m.Source != "sent"):
+			t.Fatalf("greta as sent: %+v", m)
+		case m.Relation == "grandfather" && m.Name == "" && (m.Selected != 0 || m.Source != "sent"):
+			t.Fatalf("opa not sent last time: %+v", m)
+		case m.Name == "Karl" && (m.Selected != 6 || m.Source != "match"):
+			t.Fatalf("karl, new since the send: %+v", m)
+		}
 	}
 }
 

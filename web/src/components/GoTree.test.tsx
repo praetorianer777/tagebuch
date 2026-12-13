@@ -172,6 +172,16 @@ describe('GoTree', () => {
       if (path === '/api/entries/7/gotree' && method === 'GET') {
         return json({
           ...preview,
+          mentions: [
+            {
+              name: 'Max',
+              relation: 'son',
+              candidates: [person(8, 'Max Weber')],
+              others: [],
+              selected: 0,
+              source: 'sent',
+            },
+          ],
           sent: {
             storyId: 9,
             sentAt: '2026-12-12T10:00:00Z',
@@ -198,6 +208,8 @@ describe('GoTree', () => {
       await screen.findByText('You changed the entry since. Send it again to update the story.'),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Send to GoTree again' }))
+    expect(await screen.findByText('Left out when you sent the entry last time.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Max (Son)')).toHaveValue('0')
     const send = await screen.findByRole('button', { name: 'Send' })
     expect(send).toBeDisabled()
     fireEvent.click(screen.getByLabelText('Overwrite the changes in GoTree'))

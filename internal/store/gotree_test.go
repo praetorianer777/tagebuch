@@ -72,7 +72,8 @@ func TestGoTreeState(t *testing.T) {
 	}
 
 	sent := store.GoTreeState{EntryID: e.ID, StoryID: 17, Audio: store.AudioPending, SentAt: "2026-12-13T10:00:00Z",
-		RemoteUpdatedAt: "r1", EntryUpdatedAt: e.UpdatedAt, PersonIDs: []int64{3, 4}}
+		RemoteUpdatedAt: "r1", EntryUpdatedAt: e.UpdatedAt, PersonIDs: []int64{3, 4},
+		Picks: map[string]int64{"greta|daughter": 3, "gertrud|great-grandmother": 4, "max|son": 0}}
 	if err := st.SaveGoTreeState(ctx, sent); err != nil {
 		t.Fatal(err)
 	}

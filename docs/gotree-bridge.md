@@ -80,8 +80,12 @@ out; persons split from a group mention are already single rows). For each:
 2. **Without a name** (“Opa”): the people around the owner, `GET /api/tree/<owner>?up=4&down=2&siblings=1`,
    filtered the same way; no `others`. Relatives by marriage outside that graph (an aunt's husband) are only found
    by name.
-3. **Proposal**: the person the author picked for this mention before (`source: "remembered"`, also when it is
-   not among the hits, as long as it still exists), else the only candidate (`source: "match"`), else none.
+3. **Proposal**: for an entry sent before, the author's pick for this mention at that send, a person or left out
+   (`source: "sent"`), so a resend never links someone again that the author left out; then the person the author
+   picked for this mention in other entries (`source: "remembered"`); then the only candidate
+   (`source: "match"`); else none. A picked person is proposed also when not among the hits, as long as it still
+   exists in GoTree; one deleted there counts as no pick. Mentions added to the entry since the last send have no
+   pick yet and are matched as for a first send.
 
 Each relationship is asked once per preview. The answer also has the story's title, GEDCOM date, kind, mood,
 privacy and author, and, if the entry was sent before, `sent`: story id, time, recording state, `changedHere`
@@ -105,7 +109,8 @@ for mentions the entry no longer has are ignored):
    events linked by hand in GoTree stay; people Tagebuch linked before and are no longer picked go). Tagebuch keeps
    the person ids it sent for that.
 3. Store the state (`gotree_stories`: story id, recording `pending`, sent at, GoTree's `updatedAt`, the entry's
-   `updated_at`, the person ids sent) and the choices.
+   `updated_at`, the person ids sent, and the pick per mention including those left out or not sent at all, as 0)
+   and the choices.
 4. `POST /api/media?entityType=story&entityId=<story id>` with the recording. GoTree takes WebM for video unless the
    file name ends in `.weba`, so a WebM recording goes as `<base>.weba`; M4A, Ogg, MP3 and WAV keep their names.
    GoTree keeps a file once per content, so sending again returns the same medium. 413 → the story stays without

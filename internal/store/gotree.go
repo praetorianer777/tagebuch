@@ -36,6 +36,9 @@ type GoTreeState struct {
 	EntryUpdatedAt  string
 	// PersonIDs are the GoTree persons Tagebuch linked the story to.
 	PersonIDs []int64
+	// Picks are the author's picks per mention key at the last send, 0
+	// for a mention left out.
+	Picks map[string]int64
 }
 
 // GoTreePerson is the GoTree person an account owner picked as themselves.
@@ -127,11 +130,11 @@ func (s *Store) SaveGoTreeChoices(ctx context.Context, userID int64, choices map
 func (s *Store) GoTreeState(ctx context.Context, entryID int64) (GoTreeState, error) {
 	var st GoTreeState
 	var media sql.NullInt64
-	var persons string
+	var persons, picks string
 	err := s.db.QueryRowContext(ctx, `SELECT entry_id, story_id, media_id, audio, sent_at, remote_updated_at,
-		entry_updated_at, person_ids FROM gotree_stories WHERE entry_id = ?`, entryID).
+		entry_updated_at, person_ids, picks FROM gotree_stories WHERE entry_id = ?`, entryID).
 		Scan(&st.EntryID, &st.StoryID, &media, &st.Audio, &st.SentAt, &st.RemoteUpdatedAt, &st.EntryUpdatedAt,
-			&persons)
+			&persons, &picks)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, ErrNotFound
 	}
@@ -139,6 +142,9 @@ func (s *Store) GoTreeState(ctx context.Context, entryID int64) (GoTreeState, er
 		return st, err
 	}
 	st.MediaID = media.Int64
+	if err := json.Unmarshal([]byte(picks), &st.Picks); err != nil {
+		return st, err
+	}
 	return st, json.Unmarshal([]byte(persons), &st.PersonIDs)
 }
 
@@ -152,17 +158,25 @@ func (s *Store) SaveGoTreeState(ctx context.Context, st GoTreeState) error {
 	if err != nil {
 		return err
 	}
+	if st.Picks == nil {
+		st.Picks = map[string]int64{}
+	}
+	picks, err := json.Marshal(st.Picks)
+	if err != nil {
+		return err
+	}
 	var media any
 	if st.MediaID > 0 {
 		media = st.MediaID
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO gotree_stories (entry_id, story_id, media_id, audio, sent_at,
-			remote_updated_at, entry_updated_at, person_ids)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			remote_updated_at, entry_updated_at, person_ids, picks)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (entry_id) DO UPDATE SET story_id = excluded.story_id, media_id = excluded.media_id,
 			audio = excluded.audio, sent_at = excluded.sent_at, remote_updated_at = excluded.remote_updated_at,
-			entry_updated_at = excluded.entry_updated_at, person_ids = excluded.person_ids`,
-		st.EntryID, st.StoryID, media, st.Audio, st.SentAt, st.RemoteUpdatedAt, st.EntryUpdatedAt, string(persons))
+			entry_updated_at = excluded.entry_updated_at, person_ids = excluded.person_ids, picks = excluded.picks`,
+		st.EntryID, st.StoryID, media, st.Audio, st.SentAt, st.RemoteUpdatedAt, st.EntryUpdatedAt, string(persons),
+		string(picks))
 	return err
 }
 
