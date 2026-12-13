@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/praetorianer777/tagebuch/internal/archive"
+	"github.com/praetorianer777/tagebuch/internal/bridge"
 	"github.com/praetorianer777/tagebuch/internal/services"
 	"github.com/praetorianer777/tagebuch/internal/store"
 )
@@ -28,8 +29,10 @@ type Server struct {
 	Store   *store.Store
 	Archive archive.Archive
 	// DataDir holds the database; backups put their snapshot there.
-	DataDir   string
-	Services  *services.Manager
+	DataDir  string
+	Services *services.Manager
+	// Bridge sends family entries to GoTree.
+	Bridge    *bridge.Bridge
 	MaxUpload int64
 	Frontend  fs.FS
 	Log       *slog.Logger
@@ -68,6 +71,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/me/groups", s.knownGroups)
 			r.Put("/me/groups/{key}", s.updateGroup)
 			r.Delete("/me/groups/{key}", s.forgetGroup)
+			r.Get("/me/gotree", s.myGoTree)
+			r.Put("/me/gotree", s.setGoTreePerson)
+			r.Delete("/me/gotree", s.clearGoTreePerson)
+			r.Get("/me/gotree/persons", s.searchGoTree)
 			r.Get("/status", s.status)
 			r.Get("/entries", s.listEntries)
 			r.Post("/entries", s.createEntry)
@@ -79,6 +86,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/persons", s.listPersons)
 			r.Post("/entries/{id}/confirm", s.confirm)
 			r.Post("/entries/{id}/process", s.process)
+			r.Get("/entries/{id}/gotree", s.goTreePreview)
+			r.Post("/entries/{id}/gotree", s.sendToGoTree)
 			r.Get("/export", s.export)
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
@@ -190,6 +199,8 @@ func (s *Server) respond(w http.ResponseWriter, status int, v any, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, store.ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, store.ErrUpstream):
+		status = http.StatusBadGateway
 	default:
 		s.Log.Error("request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "internal error")
@@ -203,6 +214,9 @@ func (s *Server) respond(w http.ResponseWriter, status int, v any, err error) {
 		writeError(w, status, "not_found", "not found")
 	case status == http.StatusBadRequest:
 		writeError(w, status, "invalid", err.Error())
+	case status == http.StatusBadGateway:
+		s.Log.Warn("upstream failed", "err", err)
+		writeError(w, status, "upstream", "a service the request needs failed")
 	default:
 		writeError(w, status, "conflict", err.Error())
 	}

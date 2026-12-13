@@ -36,8 +36,10 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 		b := fam == "true"
 		f.Family = &b
 	}
+	f.GoTreePending = q.Get("gotree") == "pending"
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	list, err := s.Store.ListEntries(r.Context(), f)
+	ownGoTreeOnly(list, userFrom(r).ID)
 	s.respond(w, http.StatusOK, list, err)
 }
 
@@ -60,6 +62,9 @@ func (s *Server) getEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := s.Store.EntryFor(r.Context(), id, userFrom(r).ID)
+	if e.UserID != userFrom(r).ID {
+		e.GoTree = nil
+	}
 	s.respond(w, http.StatusOK, e, err)
 }
 
