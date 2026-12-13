@@ -1,3 +1,4 @@
+import { Version } from '../components/Version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { api, type User } from '../api/client'
@@ -45,6 +46,7 @@ export function Account() {
       <button type="button" className={secondary} onClick={() => logout.mutate()}>
         {t.account.logout}
       </button>
+      <Version />
     </section>
   )
 }

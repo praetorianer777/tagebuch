@@ -91,7 +91,8 @@ func newEnv(t *testing.T) *env {
 		services.LLMURL: llm.URL, services.LLMModel: "qwen", services.LLMKey: "geheim",
 	}}
 	s := &Server{
-		Store: st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
+		Version: "1.2.3",
+		Store:   st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
 		VAPIDPublicKey: "BTestKey",
 		Frontend:       fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Tagebuch</title>")}},
 	}
@@ -196,9 +197,10 @@ func TestLoginRequired(t *testing.T) {
 	var state struct {
 		LoggedIn bool       `json:"loggedIn"`
 		User     store.User `json:"user"`
+		Version  string     `json:"version"`
 	}
 	c.call("GET", "/api/auth/state", nil, http.StatusOK, &state)
-	if !state.LoggedIn || state.User.Username != "admin" || !state.User.IsAdmin {
+	if !state.LoggedIn || state.User.Username != "admin" || !state.User.IsAdmin || state.Version != "1.2.3" {
 		t.Fatalf("state: %+v", state)
 	}
 	c.call("POST", "/api/auth/logout", nil, http.StatusOK, nil)
