@@ -3,25 +3,52 @@ package gotree
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 )
 
-// ErrNotFound is returned by a Client when GoTree has no such person or
-// story.
-var ErrNotFound = errors.New("not found in GoTree")
+// Errors a Client returns for GoTree's answers; StatusError wraps the
+// fitting one, so errors.Is works on it.
+var (
+	// ErrNotFound: GoTree has no such person, story or medium.
+	ErrNotFound = errors.New("not found in GoTree")
+	// ErrUnauthorized: the token is unknown, expired or revoked.
+	ErrUnauthorized = errors.New("GoTree refused the token")
+	// ErrForbidden: the token may not do this, e.g. a read token writing.
+	ErrForbidden = errors.New("the GoTree token may not do this")
+	// ErrTooLarge: the upload is over GoTree's limit.
+	ErrTooLarge = errors.New("too large for GoTree")
+	// ErrRejected: GoTree did not accept the input (400, 422).
+	ErrRejected = errors.New("GoTree rejected the input")
+	// ErrUnreachable: no answer from GoTree at all.
+	ErrUnreachable = errors.New("GoTree cannot be reached")
+)
+
+// StatusError is a GoTree answer outside 2xx.
+type StatusError struct {
+	Status int
+	// Message is GoTree's "error" text, or the status text.
+	Message string
+	kind    error
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("GoTree: %d %s", e.Status, e.Message) }
+
+func (e *StatusError) Unwrap() error { return e.kind }
 
 // StoryRef is GoTree's answer to a stored story.
 type StoryRef struct {
 	ID         int64  `json:"id"`
 	ExternalID string `json:"externalId"`
 	UpdatedAt  string `json:"updatedAt"`
+	Links      []Link `json:"links"`
 }
 
 // Client is what the bridge needs from GoTree, acting with an API token
 // bound to one tree (docs/gotree-bridge.md, "API contract").
 type Client interface {
 	// SearchPersons finds people by name, as GoTree's person search does.
-	SearchPersons(ctx context.Context, query string) ([]PersonRef, error)
+	SearchPersons(ctx context.Context, query string, limit int) ([]PersonRef, error)
 	// Person returns one person, to check that a linked account owner
 	// still exists.
 	Person(ctx context.Context, id int64) (PersonRef, error)
@@ -31,11 +58,10 @@ type Client interface {
 	Relatives(ctx context.Context, id int64, up, down int) ([]PersonRef, error)
 	// Relationship says what person b is to person a.
 	Relationship(ctx context.Context, a, b int64) (Relationship, error)
+	// Story returns the story with this external id, or ErrNotFound.
+	Story(ctx context.Context, externalID string) (StoryRef, error)
 	// PutStory creates the story with s.ExternalID or replaces it.
 	PutStory(ctx context.Context, s Story) (StoryRef, error)
-	// DeleteStory removes the story with this external id; a story that
-	// does not exist is not an error.
-	DeleteStory(ctx context.Context, externalID string) error
 	// UploadRecording stores an audio file and links it to the story.
 	// GoTree keeps one copy per file content, so sending it again returns
 	// the same media id.

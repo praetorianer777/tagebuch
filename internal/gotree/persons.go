@@ -65,6 +65,32 @@ var shapes = map[string][]kinShape{
 	"sister-in-law":           {{"relative_of_spouse", 1, 1, "F"}, {"spouse_of_relative", 1, 1, "F"}},
 }
 
+// MayBe reports whether a person of the given sex can be the relation at
+// all, before asking GoTree how they are related: a grandmother is no man.
+func MayBe(relation, sex string) bool {
+	if relation == "pet" {
+		return false
+	}
+	want, ok := shapes[relation]
+	if !ok || (sex != "M" && sex != "F") {
+		return true
+	}
+	for _, w := range want {
+		if w.sex == "" || w.sex == sex {
+			return true
+		}
+	}
+	return false
+}
+
+// Shaped reports whether the relation says how someone is related, so that
+// GoTree's relationship can confirm it; for unknown and other only the
+// name can.
+func Shaped(relation string) bool {
+	_, ok := shapes[relation]
+	return ok || relation == "cousin"
+}
+
 // Fits reports whether a GoTree person of the given sex, related to the
 // speaker as r, can be the relation a Tagebuch entry names. Unknown sex
 // in GoTree fits either. Relations without a fixed shape (unknown, other)
