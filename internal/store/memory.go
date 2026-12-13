@@ -21,9 +21,37 @@ type KnownPerson struct {
 }
 
 // MemoryKey normalises a mention or name to a person memory key: lower
-// case, surrounding and repeated spaces dropped.
+// case, single spaces, without a leading article or possessive, and with a
+// German dative plural folded ("mit den Kindern", "die Kinder" and "meine
+// Kinder" are one key). The folding only has to be consistent, not
+// grammatical: "Eltern" becomes "elter" both when learning and looking up.
 func MemoryKey(s string) string {
-	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+	toks := strings.Fields(strings.ToLower(s))
+	for len(toks) > 1 && determiners[toks[0]] {
+		toks = toks[1:]
+	}
+	if n := len(toks); n > 0 {
+		last := toks[n-1]
+		if len([]rune(last)) > 4 && (strings.HasSuffix(last, "ern") || strings.HasSuffix(last, "eln")) {
+			toks[n-1] = strings.TrimSuffix(last, "n")
+		}
+	}
+	return strings.Join(toks, " ")
+}
+
+var determiners = map[string]bool{
+	"der": true, "die": true, "das": true, "den": true, "dem": true, "des": true,
+	"ein": true, "eine": true, "einen": true, "einem": true, "einer": true,
+	"mein": true, "meine": true, "meinen": true, "meinem": true, "meiner": true, "meines": true,
+	"unser": true, "unsere": true, "unseren": true, "unserem": true, "unserer": true, "unsres": true,
+	"mit": true, "von": true, "bei": true, "zu": true,
+	"the": true, "a": true, "an": true, "my": true, "our": true, "with": true,
+}
+
+// storedKeys matches a key as listed to the user, also one stored before
+// MemoryKey folded articles and plurals.
+func storedKeys(key string) []string {
+	return []string{strings.ToLower(strings.Join(strings.Fields(key), " ")), MemoryKey(key)}
 }
 
 // KnownPersons lists the user's person memory, ordered by key.
@@ -47,7 +75,8 @@ func (s *Store) KnownPersons(ctx context.Context, userID int64) ([]KnownPerson, 
 
 // ForgetPerson removes one key from the user's person memory.
 func (s *Store) ForgetPerson(ctx context.Context, userID int64, key string) error {
-	err := s.exec(ctx, `DELETE FROM person_memory WHERE user_id = ? AND key = ?`, userID, MemoryKey(key))
+	err := s.exec(ctx, `DELETE FROM person_memory WHERE user_id = ? AND key IN (?, ?)`, userID, storedKeys(key)[0],
+		storedKeys(key)[1])
 	if errors.Is(err, ErrNotFound) {
 		return NewError(ErrNotFound, "unknown_person_memory", "no such remembered person",
 			map[string]any{"key": key})

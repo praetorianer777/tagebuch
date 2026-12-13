@@ -1062,7 +1062,7 @@ func TestGroups(t *testing.T) {
 
 	var list []store.PersonGroup
 	o.call("GET", "/api/me/groups", nil, http.StatusOK, &list)
-	if len(list) != 1 || list[0].Key != "die kinder" || list[0].Count != 1 || !slices.Equal(list[0].Members, kids) {
+	if len(list) != 1 || list[0].Key != "kinder" || list[0].Count != 1 || !slices.Equal(list[0].Members, kids) {
 		t.Fatalf("oma's groups: %+v", list)
 	}
 	admin.call("GET", "/api/me/groups", nil, http.StatusOK, &list)
@@ -1079,7 +1079,7 @@ func TestGroups(t *testing.T) {
 	three := append(slices.Clone(kids), store.GroupMember{Name: "Tom", Relation: "grandson"})
 	var g store.PersonGroup
 	o.call("PUT", "/api/me/groups/die%20kinder", map[string]any{"members": three}, http.StatusOK, &g)
-	if g.Key != "die kinder" || g.Count != 1 || !slices.Equal(g.Members, three) {
+	if g.Key != "kinder" || g.Count != 1 || !slices.Equal(g.Members, three) {
 		t.Fatalf("edited group: %+v", g)
 	}
 

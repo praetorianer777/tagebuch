@@ -87,13 +87,13 @@ func TestGroupMemory(t *testing.T) {
 	if len(got.PendingGroups) != 0 {
 		t.Fatalf("pending groups not cleared: %+v", got.PendingGroups)
 	}
-	wantGroups := map[string]store.PersonGroup{"die kinder": {Key: "die kinder", Members: kids, Count: 1}}
+	wantGroups := map[string]store.PersonGroup{"kinder": {Key: "kinder", Members: kids, Count: 1}}
 	if got := groups(t, st, anna); !reflect.DeepEqual(got, wantGroups) {
 		t.Fatalf("groups after confirming:\n got %+v\nwant %+v", got, wantGroups)
 	}
 	people := known(t, st, anna)
 	if people["greta"].Relation != "daughter" || people["max"].Relation != "son" || people["greta"].Count != 1 ||
-		people["die kinder"].Relation != "child" || people["die kinder"].Count != 1 {
+		people["kinder"].Relation != "child" || people["kinder"].Count != 1 {
 		t.Fatalf("person memory: %+v", people)
 	}
 
@@ -127,7 +127,7 @@ func TestGroupMemory(t *testing.T) {
 	// Confirming the expanded entry counts the group; adding someone to an
 	// expanded group grows it.
 	confirmWith(t, st, e2, e2.Persons)
-	if g := groups(t, st, anna)["die kinder"]; g.Count != 2 || !reflect.DeepEqual(g.Members, kids) {
+	if g := groups(t, st, anna)["kinder"]; g.Count != 2 || !reflect.DeepEqual(g.Members, kids) {
 		t.Fatalf("after second confirmation: %+v", g)
 	}
 	e3 := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "die Kinder",
@@ -137,7 +137,7 @@ func TestGroupMemory(t *testing.T) {
 	if _, err := st.Confirm(ctx, e3.ID, anna); err != nil {
 		t.Fatal(err)
 	}
-	if g := groups(t, st, anna)["die kinder"]; g.Count != 3 || !reflect.DeepEqual(g.Members, three) {
+	if g := groups(t, st, anna)["kinder"]; g.Count != 3 || !reflect.DeepEqual(g.Members, three) {
 		t.Fatalf("after third confirmation: %+v", g)
 	}
 	if known(t, st, anna)["tom"].Relation != "grandson" {
@@ -213,29 +213,29 @@ func TestEditGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := st.UpdateGroup(ctx, bob.ID, "die kinder", kids); code(err) != "unknown_group" ||
+	if _, err := st.UpdateGroup(ctx, bob.ID, "kinder", kids); code(err) != "unknown_group" ||
 		!errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("bob edited anna's group: %v", err)
 	}
-	if _, err := st.UpdateGroup(ctx, anna, "die kinder", nil); code(err) != "group_empty" {
+	if _, err := st.UpdateGroup(ctx, anna, "kinder", nil); code(err) != "group_empty" {
 		t.Fatalf("emptied: %v", err)
 	}
 	members := []store.GroupMember{{Name: "Greta", Relation: "niece"}}
 	g, err := st.UpdateGroup(ctx, anna, " Die Kinder ", members)
-	if err != nil || g.Key != "die kinder" || g.Count != 1 || !reflect.DeepEqual(g.Members, members) {
+	if err != nil || g.Key != "kinder" || g.Count != 1 || !reflect.DeepEqual(g.Members, members) {
 		t.Fatalf("update: %+v %v", g, err)
 	}
-	if got := groups(t, st, anna)["die kinder"]; !reflect.DeepEqual(got.Members, members) {
+	if got := groups(t, st, anna)["kinder"]; !reflect.DeepEqual(got.Members, members) {
 		t.Fatalf("stored: %+v", got)
 	}
 
-	if err := st.ForgetGroup(ctx, bob.ID, "die kinder"); code(err) != "unknown_group" {
+	if err := st.ForgetGroup(ctx, bob.ID, "kinder"); code(err) != "unknown_group" {
 		t.Fatalf("bob forgot anna's group: %v", err)
 	}
 	if err := st.ForgetGroup(ctx, anna, "DIE KINDER"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ForgetGroup(ctx, anna, "die kinder"); code(err) != "unknown_group" {
+	if err := st.ForgetGroup(ctx, anna, "kinder"); code(err) != "unknown_group" {
 		t.Fatalf("forgetting twice: %v", err)
 	}
 }
@@ -262,7 +262,7 @@ func TestMemoryExpansionDoesNotShrink(t *testing.T) {
 	if _, err := st.Confirm(ctx, e.ID, anna); err != nil {
 		t.Fatal(err)
 	}
-	if g := groups(t, st, anna)["die kinder"]; g.Count != 1 || !reflect.DeepEqual(g.Members, kids) {
+	if g := groups(t, st, anna)["kinder"]; g.Count != 1 || !reflect.DeepEqual(g.Members, kids) {
 		t.Fatalf("shrunk: %+v", g)
 	}
 
@@ -276,13 +276,13 @@ func TestMemoryExpansionDoesNotShrink(t *testing.T) {
 	if _, err := st.Confirm(ctx, e.ID, anna); err != nil {
 		t.Fatal(err)
 	}
-	if g := groups(t, st, anna)["die kinder"]; g.Count != 2 || !reflect.DeepEqual(g.Members, more) {
+	if g := groups(t, st, anna)["kinder"]; g.Count != 2 || !reflect.DeepEqual(g.Members, more) {
 		t.Fatalf("not grown: %+v", g)
 	}
 
 	// An explicit split replaces the group, smaller or not.
 	learn(kids[1:])
-	if g := groups(t, st, anna)["die kinder"]; g.Count != 3 || !reflect.DeepEqual(g.Members, kids[1:]) {
+	if g := groups(t, st, anna)["kinder"]; g.Count != 3 || !reflect.DeepEqual(g.Members, kids[1:]) {
 		t.Fatalf("split did not replace: %+v", g)
 	}
 }

@@ -179,6 +179,7 @@ func (s *Store) KnownGroups(ctx context.Context, userID int64) ([]PersonGroup, e
 // UpdateGroup replaces the members of a remembered group; its count stays.
 func (s *Store) UpdateGroup(ctx context.Context, userID int64, key string, members []GroupMember) (PersonGroup,
 	error) {
+	keys := storedKeys(key)
 	key = MemoryKey(key)
 	members, err := cleanMembers(key, members)
 	if err != nil {
@@ -190,7 +191,8 @@ func (s *Store) UpdateGroup(ctx context.Context, userID int64, key string, membe
 	}
 	g := PersonGroup{Key: key, Members: members, UpdatedAt: s.stamp()}
 	err = s.db.QueryRowContext(ctx, `UPDATE person_groups SET members = ?, updated_at = ?
-		WHERE user_id = ? AND key = ? RETURNING count`, string(raw), g.UpdatedAt, userID, key).Scan(&g.Count)
+		WHERE user_id = ? AND key IN (?, ?) RETURNING key, count`, string(raw), g.UpdatedAt, userID, keys[0], keys[1]).
+		Scan(&g.Key, &g.Count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PersonGroup{}, unknownGroup(key)
 	}
@@ -199,7 +201,8 @@ func (s *Store) UpdateGroup(ctx context.Context, userID int64, key string, membe
 
 // ForgetGroup removes one key from the user's group memory.
 func (s *Store) ForgetGroup(ctx context.Context, userID int64, key string) error {
-	err := s.exec(ctx, `DELETE FROM person_groups WHERE user_id = ? AND key = ?`, userID, MemoryKey(key))
+	err := s.exec(ctx, `DELETE FROM person_groups WHERE user_id = ? AND key IN (?, ?)`, userID, storedKeys(key)[0],
+		storedKeys(key)[1])
 	if errors.Is(err, ErrNotFound) {
 		return unknownGroup(key)
 	}
