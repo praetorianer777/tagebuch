@@ -45,7 +45,7 @@ known people; a split replaces the group remembered before. Where the memory exp
 counts the group and adds anyone you added to the rows, but taking someone out (“Max wasn't there”) leaves the
 remembered group as it was. In the next entries of that account the mention is replaced by the
 members, ahead of the person memory, leaving out anyone already named in the entry. The account page lists the
-groups under “Known people” to edit or remove; `people.json` holds `{"people": […], "groups": […]}`. API:
+groups under “Known people” to edit or remove; “Download my diary” includes them as `groups.json`. API:
 `GET /api/me/groups`, `PUT /api/me/groups/{key}` with `{"members": [{"name", "relation"}]}`,
 `DELETE /api/me/groups/{key}`; `PUT /api/entries/{id}` takes the splits as optional
 `"groups": [{"mention", "members", "source"}]`, kept on the entry until it is confirmed (left out, they stay;

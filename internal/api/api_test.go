@@ -735,8 +735,10 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	if !strings.Contains(string(files[list[0].Markdown]), "Fotoalbum") {
 		t.Fatalf("markdown %q: %s", list[0].Markdown, files[list[0].Markdown])
 	}
-	if len(files) != 4 || strings.Join(strings.Fields(string(files["people.json"])), "") != `{"people":[],"groups":[]}` {
-		t.Fatalf("export has %d files, want 4; people.json: %s", len(files), files["people.json"])
+	if len(files) != 5 || strings.TrimSpace(string(files["people.json"])) != "[]" ||
+		strings.TrimSpace(string(files["groups.json"])) != "[]" {
+		t.Fatalf("export has %d files, want 5; people.json: %s; groups.json: %s", len(files), files["people.json"],
+			files["groups.json"])
 	}
 	for name, b := range files {
 		if strings.Contains(string(b), "Omas Geheimnis") || strings.Contains(name, "oma") {
@@ -748,14 +750,11 @@ func TestExportOnlyOwnEntries(t *testing.T) {
 	if err := json.Unmarshal(files["entries.json"], &list); err != nil || len(list) != 1 || list[0].ID != shared.ID {
 		t.Fatalf("oma's export: %+v %v", list, err)
 	}
-	var memory struct {
-		People []store.KnownPerson `json:"people"`
-		Groups []store.PersonGroup `json:"groups"`
-	}
-	if err := json.Unmarshal(files["people.json"], &memory); err != nil || len(memory.People) != 2 ||
-		memory.People[0].Key != "gertrud" || memory.People[1].Key != "uroma gertrud" ||
-		memory.People[1].Relation != "great-grandmother" || memory.Groups == nil {
-		t.Fatalf("oma's people.json: %+v %v", memory, err)
+	var people []store.KnownPerson
+	if err := json.Unmarshal(files["people.json"], &people); err != nil || len(people) != 2 ||
+		people[0].Key != "gertrud" || people[1].Key != "uroma gertrud" ||
+		people[1].Relation != "great-grandmother" {
+		t.Fatalf("oma's people.json: %+v %v", people, err)
 	}
 }
 
@@ -1084,12 +1083,15 @@ func TestGroups(t *testing.T) {
 		t.Fatalf("edited group: %+v", g)
 	}
 
-	var memory struct {
-		Groups []store.PersonGroup `json:"groups"`
+	files := o.zip("/api/export")
+	var exported []store.PersonGroup
+	if err := json.Unmarshal(files["groups.json"], &exported); err != nil || len(exported) != 1 ||
+		!slices.Equal(exported[0].Members, three) {
+		t.Fatalf("groups.json: %+v %v", exported, err)
 	}
-	if err := json.Unmarshal(o.zip("/api/export")["people.json"], &memory); err != nil ||
-		len(memory.Groups) != 1 || !slices.Equal(memory.Groups[0].Members, three) {
-		t.Fatalf("people.json groups: %+v %v", memory, err)
+	var people []store.KnownPerson
+	if err := json.Unmarshal(files["people.json"], &people); err != nil {
+		t.Fatalf("people.json is no longer a list: %v", err)
 	}
 
 	o.call("DELETE", "/api/me/groups/die%20kinder", nil, http.StatusOK, nil)

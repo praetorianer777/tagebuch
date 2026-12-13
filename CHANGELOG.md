@@ -8,7 +8,7 @@
   stand for on the review page: pick known people or add others with name and relation. The new rows show which
   mention they came from, and “Undo split” puts it back. Once you confirm the entry, the next entries list these
   people instead of the mention. The account page shows the remembered groups under “Known people”, to edit or
-  remove; `people.json` in “Download my diary” now holds both people and groups.
+  remove. “Download my diary” includes them as `groups.json`.
 
 ## [0.5.0] - 2026-12-12
 
