@@ -83,6 +83,9 @@ type Entry struct {
 	// PendingGroups are the group mentions split while the entry is in
 	// review; confirming it teaches them to the group memory.
 	PendingGroups []GroupSplit `json:"pendingGroups"`
+	// GoTree is set once the entry was sent to GoTree. Only its owner may
+	// see it; the API drops it for everyone else.
+	GoTree *GoTreeSent `json:"gotree,omitempty"`
 }
 
 // VisibleTo reports whether a user may read the entry: its owner always,
@@ -108,9 +111,10 @@ const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), c
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
 	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
-	e.suggested_persons, e.pending_groups`
+	e.suggested_persons, e.pending_groups, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
 
-const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id`
+const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id
+	LEFT JOIN gotree_stories g ON g.entry_id = e.id`
 
 type scanner interface{ Scan(...any) error }
 
@@ -118,10 +122,13 @@ func scanEntry(row scanner) (Entry, error) {
 	var e Entry
 	var suggested sql.NullBool
 	var confirmed, places, topics, persons, groups sql.NullString
+	var storyID sql.NullInt64
+	var sentAt, audio, sentVersion sql.NullString
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
-		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups)
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups,
+		&storyID, &sentAt, &audio, &sentVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
 	}
@@ -154,6 +161,10 @@ func scanEntry(row scanner) (Entry, error) {
 	}
 	if confirmed.Valid {
 		e.ConfirmedAt = &confirmed.String
+	}
+	if storyID.Valid {
+		e.GoTree = &GoTreeSent{StoryID: storyID.Int64, SentAt: sentAt.String, Audio: audio.String,
+			Changed: sentVersion.String != e.UpdatedAt}
 	}
 	e.Persons = []Person{}
 	e.Places = []string{}
@@ -341,7 +352,11 @@ type Filter struct {
 	Topic string
 	// Place keeps entries naming this place, ignoring case.
 	Place string
-	Limit int
+	// GoTreePending keeps the user's confirmed family entries that are not
+	// in GoTree as they are now: never sent, edited since, or sent without
+	// the recording that is still to go.
+	GoTreePending bool
+	Limit         int
 }
 
 // where is the single place that decides which entries a filter may see.
@@ -401,6 +416,14 @@ func (f Filter) where() (string, []any, error) {
 	if p := strings.Join(strings.Fields(f.Place), " "); p != "" {
 		where = append(where, `e.id IN (SELECT entry_id FROM entry_places WHERE lower(name) = lower(?))`)
 		args = append(args, p)
+	}
+	if f.GoTreePending {
+		if f.UserID == 0 {
+			return "", nil, invalid("list_scope", nil, "only the own entries can be listed by their GoTree state")
+		}
+		where = append(where, `e.status = ? AND e.family = 1 AND (g.entry_id IS NULL
+			OR g.entry_updated_at <> e.updated_at OR g.audio = ?)`)
+		args = append(args, StatusConfirmed, AudioPending)
 	}
 	return strings.Join(where, ` AND `), args, nil
 }

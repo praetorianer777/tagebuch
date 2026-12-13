@@ -10,11 +10,13 @@ var (
 	ErrNotFound = errors.New("not found")
 	ErrInvalid  = errors.New("invalid")
 	ErrConflict = errors.New("conflict")
+	// ErrUpstream: a service the request needed, such as GoTree, failed.
+	ErrUpstream = errors.New("upstream service failed")
 )
 
 // Error is an error with a stable, machine-readable code, so that clients
 // can show it in their own language. It wraps its Kind (ErrInvalid,
-// ErrConflict or ErrNotFound), so errors.Is keeps working.
+// ErrConflict, ErrNotFound or ErrUpstream), so errors.Is keeps working.
 type Error struct {
 	Kind error
 	// Code identifies the error, e.g. "username_taken".
