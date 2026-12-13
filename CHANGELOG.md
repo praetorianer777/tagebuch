@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Mentions of several people at once, such as “die Kinder” or “Oma und Opa”, can be split into the people they
+  stand for on the review page: pick known people or add others with name and relation. The new rows show which
+  mention they came from, and “Undo split” puts it back. Once you confirm the entry, the next entries list these
+  people instead of the mention. The account page shows the remembered groups under “Known people”, to edit or
+  remove; `people.json` in “Download my diary” now holds both people and groups.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added

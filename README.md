@@ -36,6 +36,18 @@ model's own proposal (before the memory) is kept as the suggestion, so the stati
 not the memory. The account page lists the remembered people; remove one that is wrong. “Download my diary”
 includes them as `people.json`.
 
+**Groups.** A mention of several people (“die Kinder”, “Oma und Opa”, “the kids”) first becomes one person.
+“Split into people” on that row picks who it stands for – known people as buttons, others by name and relation –
+and replaces the row by one per person. The new rows keep the mention, so the entry still says how they were
+named and the search for “Kinder” finds it; a hint “from “die Kinder”” marks them, and “Undo split” puts the
+single row back. Confirming the entry remembers the group under the lowercased mention (the latest confirmation
+wins) and its named members as known people. In the next entries of that account the mention is replaced by the
+members, ahead of the person memory, leaving out anyone already named in the entry. The account page lists the
+groups under “Known people” to edit or remove; `people.json` holds `{"people": […], "groups": […]}`. API:
+`GET /api/me/groups`, `PUT /api/me/groups/{key}` with `{"members": [{"name", "relation"}]}`,
+`DELETE /api/me/groups/{key}`; `PUT /api/entries/{id}` takes the splits as optional
+`"groups": [{"mention", "members"}]`, kept on the entry until it is confirmed (left out, they stay).
+
 **Model accuracy** (account page, admins only): per field – mood, family, kind, period, places, topics, people –
 how many confirmed entries carry a suggestion, how many were corrected and the most common correction
 (“Mood: 12% corrected (5 of 41) · most often Informative → Positive”). It counts the confirmed entries of all
