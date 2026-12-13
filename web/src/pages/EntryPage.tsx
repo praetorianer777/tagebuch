@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
+import { type Dispatch, Fragment, type SetStateAction, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError, api, type Entry, type EntryInput, type Kind, type Person } from '../api/client'
+import { ApiError, api, type Entry, type EntryInput, type GroupMember, type Kind, type Person } from '../api/client'
 import { MemoryBadge, MoodBadge } from '../components/EntryCard'
 import { Icon } from '../components/Icon'
+import { SplitEditor } from '../components/SplitEditor'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
+import { firstOfGroup, groupKey, groupsOf, splitPerson, undoSplit } from '../lib/groups'
 import {
   formatDate,
   formatPeriod,
@@ -77,6 +79,9 @@ function EntryForm({ entry }: { entry: Entry }) {
   const navigate = useNavigate()
   const [form, setForm] = useState<EntryInput>(() => toInput(entry))
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [splitting, setSplitting] = useState<number | null>(null)
+  // The rows split in this edit, so that undoing one restores it exactly.
+  const [splitFrom, setSplitFrom] = useState<Record<string, Person>>({})
   const dirty = JSON.stringify(form) !== JSON.stringify(toInput(entry))
   const confirmed = entry.status === 'confirmed'
   const busy = entry.status === 'queued' || entry.status === 'transcribed'
@@ -95,23 +100,26 @@ function EntryForm({ entry }: { entry: Entry }) {
     void qc.invalidateQueries({ queryKey: ['status'] })
   }
 
+  const update = () => api.update(entry.id, { ...form, groups: groupsOf(form.persons) })
   const save = useMutation({
-    mutationFn: () => api.update(entry.id, form),
+    mutationFn: update,
     onSuccess: done,
   })
   const confirm = useMutation({
     mutationFn: async () => {
-      if (dirty) await api.update(entry.id, form)
+      if (dirty) await update()
       return api.confirm(entry.id)
     },
     onSuccess: (e) => {
       done(e)
+      void qc.invalidateQueries({ queryKey: ['known-people'] })
+      void qc.invalidateQueries({ queryKey: ['known-groups'] })
       navigate('/review')
     },
   })
   const reprocess = useMutation({
     mutationFn: async () => {
-      if (dirty && !busy && entry.status !== 'failed') await api.update(entry.id, form)
+      if (dirty && !busy && entry.status !== 'failed') await update()
       return api.process(entry.id)
     },
     onSuccess: (e) => {
@@ -133,6 +141,27 @@ function EntryForm({ entry }: { entry: Entry }) {
       ...f,
       persons: f.persons.map((x, j) => (j === i ? { ...x, ...p } : x)),
     }))
+
+  const split = (i: number, members: GroupMember[]) => {
+    const p = form.persons[i]
+    if (!p) return
+    setSplitFrom((s) => ({ ...s, [groupKey(p.mention)]: p }))
+    setForm((f) => ({ ...f, persons: splitPerson(f.persons, i, members) }))
+    setSplitting(null)
+  }
+  const undo = (i: number) => {
+    const group = form.persons[i]?.group
+    if (!group) return
+    const key = groupKey(group)
+    const original = splitFrom[key] ??
+      entry.suggestedPersons?.find((p) => groupKey(p.mention) === key) ?? {
+        mention: group,
+        name: '',
+        relation: 'unknown',
+      }
+    setForm((f) => ({ ...f, persons: undoSplit(f.persons, group, original) }))
+    setSplitting(null)
+  }
 
   const suggested = moodOf(entry.suggestedMood)
 
@@ -225,62 +254,94 @@ function EntryForm({ entry }: { entry: Entry }) {
         <legend className="mb-2 text-sm font-medium">{t.entry.persons}</legend>
         {form.persons.length === 0 && <p className={hint}>{t.entry.none}</p>}
         {form.persons.map((p, i) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: persons have no id and keep their order while editing
-            key={i}
-            className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-3 ${
-              p.relation === 'unknown' ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40' : 'border-line bg-surface'
-            }`}
-          >
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input
-                aria-label={t.entry.mention}
-                className={field}
-                value={p.mention}
-                onChange={(e) => setPerson(i, { mention: e.target.value })}
-              />
-              <input
-                aria-label={t.entry.name}
-                placeholder={t.entry.name}
-                className={field}
-                value={p.name}
-                onChange={(e) => setPerson(i, { name: e.target.value })}
-              />
-              <select
-                aria-label={t.entry.relation}
-                className={field}
-                value={p.relation}
-                onChange={(e) => setPerson(i, { relation: e.target.value })}
-              >
-                {relations.map((r) => (
-                  <option key={r} value={r}>
-                    {t.relations[r]}
-                  </option>
-                ))}
-              </select>
-              {confirmed && !dirty && personName(p) && (
-                <Link
-                  to={personLink('mine', personName(p))}
-                  className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}
-                >
-                  {t.people.entriesWith(personName(p))}
-                </Link>
-              )}
-            </div>
-            <button
-              type="button"
-              aria-label={t.entry.remove(p.mention)}
-              className="flex h-11 w-11 items-center justify-center self-start rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
-              onClick={() =>
-                setForm((f) => ({
-                  ...f,
-                  persons: f.persons.filter((_, j) => j !== i),
-                }))
-              }
+          // biome-ignore lint/suspicious/noArrayIndexKey: persons have no id and keep their order while editing
+          <Fragment key={i}>
+            <div
+              className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-3 ${
+                p.relation === 'unknown'
+                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
+                  : 'border-line bg-surface'
+              }`}
             >
-              <Icon name="close" size={20} />
-            </button>
-          </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input
+                  aria-label={t.entry.mention}
+                  className={field}
+                  value={p.mention}
+                  onChange={(e) => setPerson(i, { mention: e.target.value })}
+                />
+                <input
+                  aria-label={t.entry.name}
+                  placeholder={t.entry.name}
+                  className={field}
+                  value={p.name}
+                  onChange={(e) => setPerson(i, { name: e.target.value })}
+                />
+                <select
+                  aria-label={t.entry.relation}
+                  className={field}
+                  value={p.relation}
+                  onChange={(e) => setPerson(i, { relation: e.target.value })}
+                >
+                  {relations.map((r) => (
+                    <option key={r} value={r}>
+                      {t.relations[r]}
+                    </option>
+                  ))}
+                </select>
+                {confirmed && !dirty && personName(p) && (
+                  <Link
+                    to={personLink('mine', personName(p))}
+                    className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}
+                  >
+                    {t.people.entriesWith(personName(p))}
+                  </Link>
+                )}
+                {p.group ? (
+                  <div className="flex flex-wrap items-center gap-x-3 sm:col-span-3">
+                    <span className={hint}>{t.entry.fromGroup(p.group)}</span>
+                    {firstOfGroup(form.persons, i) && (
+                      <button type="button" className={`${textButton} text-accent`} onClick={() => undo(i)}>
+                        {t.entry.undoSplit}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  splitting !== i &&
+                  p.mention.trim() && (
+                    <button
+                      type="button"
+                      className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}
+                      onClick={() => setSplitting(i)}
+                    >
+                      {t.entry.split}
+                    </button>
+                  )
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label={t.entry.remove(p.mention)}
+                className="flex h-11 w-11 items-center justify-center self-start rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
+                onClick={() => {
+                  setSplitting(null)
+                  setForm((f) => ({
+                    ...f,
+                    persons: f.persons.filter((_, j) => j !== i),
+                  }))
+                }}
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            {splitting === i && (
+              <SplitEditor
+                mention={p.mention.trim()}
+                onApply={(members) => split(i, members)}
+                onCancel={() => setSplitting(null)}
+              />
+            )}
+          </Fragment>
         ))}
         <button
           type="button"
