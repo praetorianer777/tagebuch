@@ -6,6 +6,7 @@ import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
 import { Icon, type IconName } from './components/Icon'
 import { useI18n } from './i18n'
 import { Version } from './components/Version'
+import { withTimeout } from './lib/timeout'
 import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
 import { pageTitle, primary } from './lib/ui'
@@ -29,7 +30,7 @@ export function App() {
   // data, where the request would otherwise hang for minutes.
   const auth = useQuery({
     queryKey: ['auth'],
-    queryFn: ({ signal }) => api.authState(AbortSignal.any([signal, AbortSignal.timeout(AUTH_TIMEOUT_MS)])),
+    queryFn: ({ signal }) => api.authState(withTimeout(signal, AUTH_TIMEOUT_MS)),
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   })

@@ -37,7 +37,19 @@ export function useRecorder(onDone: (r: Recording) => void) {
     return () => clearInterval(t)
   }, [state])
 
-  useEffect(() => () => cleanup.current(), [])
+  // Leaving the page mid-recording, also when the app switches to the login
+  // because the server says the session ended, still hands the recording
+  // over: onstop saves it, and the microphone is released there.
+  useEffect(
+    () => () => {
+      const mr = rec.current
+      if (mr && mr.state !== 'inactive') {
+        if (mr.state === 'paused') resumedAt.current = 0
+        mr.stop()
+      } else cleanup.current()
+    },
+    [],
+  )
 
   const start = useCallback(async () => {
     setError(null)

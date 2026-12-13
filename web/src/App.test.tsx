@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { I18nProvider } from './i18n'
+import * as timeout from './lib/timeout'
+
+const realWithTimeout = timeout.withTimeout
 
 vi.mock('virtual:pwa-register/react', () => ({
   useRegisterSW: () => ({ needRefresh: [false, () => {}], updateServiceWorker: vi.fn() }),
@@ -115,7 +118,7 @@ describe('App without a server', () => {
   it('opens the recorder at once and goes offline when the server never answers', async () => {
     localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
     vi.stubGlobal('fetch', vi.fn(silentServer))
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => abortSoon())
+    vi.spyOn(timeout, 'withTimeout').mockImplementation(abortSoon)
     renderApp()
     expect(screen.getByText('What happened today?')).toBeInTheDocument()
     expect(screen.queryByText(/Offline – recordings are kept on this phone/)).not.toBeInTheDocument()
@@ -125,7 +128,7 @@ describe('App without a server', () => {
 
   it('shows the unreachable screen when the server never answers and no account is remembered', async () => {
     vi.stubGlobal('fetch', vi.fn(silentServer))
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => abortSoon())
+    vi.spyOn(timeout, 'withTimeout').mockImplementation(abortSoon)
     renderApp()
     expect(await screen.findByText(/The server cannot be reached/)).toBeInTheDocument()
   })
@@ -145,10 +148,8 @@ function silentServer(_url: string, init?: RequestInit) {
   })
 }
 
-function abortSoon() {
-  const c = new AbortController()
-  setTimeout(() => c.abort(new DOMException('timed out', 'TimeoutError')), 20)
-  return c.signal
+function abortSoon(signal: AbortSignal) {
+  return realWithTimeout(signal, 20)
 }
 
 function server(url: string, state: { loggedIn: boolean; version?: string }) {
