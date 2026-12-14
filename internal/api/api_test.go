@@ -323,8 +323,9 @@ func TestRecordReviewConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	audio.Body.Close()
-	if audio.StatusCode != http.StatusPartialContent || audio.Header.Get("Content-Type") != "audio/webm" {
-		t.Fatalf("audio: %d %s", audio.StatusCode, audio.Header.Get("Content-Type"))
+	if audio.StatusCode != http.StatusPartialContent || audio.Header.Get("Content-Type") != "audio/webm" ||
+		audio.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("audio: %d %s %q", audio.StatusCode, audio.Header.Get("Content-Type"), audio.Header.Get("Cache-Control"))
 	}
 
 	var list []store.Entry

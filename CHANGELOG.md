@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Security
+
+- Recordings are no longer kept in the browser's cache. On a phone or computer shared by several accounts, the
+  next person could otherwise play a private recording for up to a day after the owner logged out, and a recording
+  stayed playable for a day after its entry stopped being shared.
+
 ## [0.7.1] - 2026-12-14
 
 ### Added

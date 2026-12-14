@@ -302,6 +302,8 @@ func (s *Server) audio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", e.AudioMime)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// no-store: a cached copy would be served without the access check, to
+	// the next account on a shared phone or after the entry stops being shared.
+	w.Header().Set("Cache-Control", "private, no-store")
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
