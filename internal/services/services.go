@@ -164,12 +164,12 @@ func (m *Manager) classifier(ctx context.Context) (ai.Classifier, error) {
 }
 
 // Transcribe uses the transcription service currently set.
-func (m *Manager) Transcribe(ctx context.Context, path string) (string, error) {
+func (m *Manager) Transcribe(ctx context.Context, path, prompt string) (string, error) {
 	t, err := m.transcriber(ctx)
 	if err != nil {
 		return "", err
 	}
-	return t.Transcribe(ctx, path)
+	return t.Transcribe(ctx, path, prompt)
 }
 
 // Classify uses the language model currently set.
@@ -226,7 +226,7 @@ func (m *Manager) testSTT(ctx context.Context) (string, error) {
 	if err := os.WriteFile(path, silence(16000), 0o600); err != nil {
 		return "", err
 	}
-	text, err := m.Transcribe(ctx, path)
+	text, err := m.Transcribe(ctx, path, "")
 	if err != nil {
 		return "", err
 	}

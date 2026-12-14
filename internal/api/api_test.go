@@ -34,7 +34,7 @@ import (
 
 type fakeSTT struct{ text string }
 
-func (f fakeSTT) Transcribe(_ context.Context, path string) (string, error) {
+func (f fakeSTT) Transcribe(_ context.Context, path, _ string) (string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return "", err
 	}

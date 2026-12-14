@@ -63,10 +63,13 @@ export function useRecorder(onDone: (r: Recording) => void) {
     }
     let stream: MediaStream
     try {
+      // The call filters for echo and noise clip word endings and quiet
+      // consonants, and Whisper copes with background noise better than with
+      // that; only the level is evened out.
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
+          echoCancellation: false,
+          noiseSuppression: false,
           autoGainControl: true,
         },
       })

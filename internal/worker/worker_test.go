@@ -17,7 +17,7 @@ import (
 
 type sttFunc func() (string, error)
 
-func (f sttFunc) Transcribe(context.Context, string) (string, error) { return f() }
+func (f sttFunc) Transcribe(context.Context, string, string) (string, error) { return f() }
 
 type llmFunc func() (ai.Result, error)
 
@@ -206,5 +206,71 @@ func TestGroupExpandsInNextEntry(t *testing.T) {
 	if len(next.SuggestedPersons) != 2 || next.SuggestedPersons[0].Relation != "child" ||
 		next.SuggestedPersons[0].Group != "" {
 		t.Fatalf("suggestion changed by the group: %+v", next.SuggestedPersons)
+	}
+}
+
+type promptSTT struct {
+	prompts *[]string
+	echo    bool
+}
+
+func (p promptSTT) Transcribe(_ context.Context, _, prompt string) (string, error) {
+	*p.prompts = append(*p.prompts, prompt)
+	if p.echo && prompt != "" {
+		return " marie! ", nil
+	}
+	return "Heute mit Marie im Park.", nil
+}
+
+func TestTranscriptionGetsTheAuthorsNames(t *testing.T) {
+	var prompts []string
+	w, st, _ := setup(t, nil, func() (ai.Result, error) { return ai.Result{}, nil })
+	w.Transcriber = promptSTT{prompts: &prompts}
+	ctx := context.Background()
+	if _, err := w.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first, err := st.NextWork(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveClassification(ctx, first.ID, store.Classification{Mood: "positive", Kind: "diary",
+		Persons: []store.Person{{Mention: "Marie", Relation: "partner"}}}); err != nil {
+		t.Fatal(err)
+	}
+	first, _ = st.Entry(ctx, first.ID)
+	in := store.EntryInput{Text: first.Text, Mood: first.Mood, Kind: first.Kind, Family: true,
+		Persons: []store.Person{{Mention: "Marie", Name: "Marie", Relation: "partner"}}}
+	if _, err := st.UpdateEntry(ctx, first.ID, first.UserID, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Confirm(ctx, first.ID, first.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.CreateEntry(ctx, store.NewEntry{UserID: first.UserID, RecordedAt: time.Now(),
+		AudioPath: "b.webm", AudioMime: "audio/webm"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Step(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(prompts) != 2 || prompts[0] != "" || prompts[1] != "Marie." {
+		t.Fatalf("prompts: %q", prompts)
+	}
+
+	// Whisper repeating the names on a silent recording is no speech.
+	w.Transcriber = promptSTT{prompts: &prompts, echo: true}
+	third, _, err := st.CreateEntry(ctx, store.NewEntry{UserID: first.UserID, RecordedAt: time.Now(),
+		AudioPath: "c.webm", AudioMime: "audio/webm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := st.Entry(ctx, third.ID); got.Status != store.StatusFailed {
+		t.Fatalf("echoed prompt: status %s, text %q", got.Status, got.Text)
 	}
 }

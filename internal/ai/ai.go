@@ -76,8 +76,10 @@ type Transcriber struct {
 	Client   *http.Client
 }
 
-// Transcribe returns the text spoken in the audio file at path.
-func (t Transcriber) Transcribe(ctx context.Context, path string) (string, error) {
+// Transcribe returns the text spoken in the audio file at path. prompt, if
+// not empty, is text the service treats as said before the recording, such
+// as names it should spell the way the family does.
+func (t Transcriber) Transcribe(ctx context.Context, path, prompt string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -95,6 +97,9 @@ func (t Transcriber) Transcribe(ctx context.Context, path string) (string, error
 	fields := map[string]string{"model": t.Model, "response_format": "json"}
 	if t.Language != "" && t.Language != "auto" {
 		fields["language"] = t.Language
+	}
+	if prompt != "" {
+		fields["prompt"] = prompt
 	}
 	for k, v := range fields {
 		if err := mw.WriteField(k, v); err != nil {
@@ -250,7 +255,8 @@ title – a short heading for the entry, at most six words, in the language of t
 mood – which feeling prevails:
 - positive: a pleasant, happy or relieving experience
 - negative: a stressful, sad, annoying or frightening experience
-- informative: factual information or a note for later, without a clear feeling
+- informative: neutral – an ordinary day, facts or a note for later, without a clear feeling either way
+With mixed feelings, choose the one that weighs more; informative only when there is no clear feeling.
 
 family – does the entry concern the speaker's own family (including ancestors and the family's pets)? Memories and stories about relatives or the family's past count as family too, also the speaker's own childhood with their parents or grandparents. Friends, colleagues, neighbours and bosses do not count.
 

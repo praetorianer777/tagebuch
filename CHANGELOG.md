@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-14
+
+### Added
+
+- Transcription gets the names the author confirmed in earlier entries as a hint, so that rare names such as
+  “Marie” are recognised and spelled the way the family spells them. Each account sends its own names.
+
+### Changed
+
+- Recordings are made without the phone's call filters for echo and noise. They clipped word endings and quiet
+  consonants, so Whisper only got fast speech right when it was slow and clear; Whisper copes with background
+  noise on its own.
+
+- The mood “Informative” is now called “Neutral”, and the language model is told that an ordinary day without a
+  clear feeling belongs there. With mixed feelings it picks the one that weighs more. Entries keep their mood;
+  exports and GoTree still use the value `informative`.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added

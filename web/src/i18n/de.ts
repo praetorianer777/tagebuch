@@ -115,7 +115,7 @@ export const de: Messages = {
     password: 'Passwort',
     submit: 'Anmelden',
   },
-  moods: { positive: 'Positiv', negative: 'Negativ', informative: 'Informativ' },
+  moods: { positive: 'Positiv', negative: 'Negativ', informative: 'Neutral' },
   kinds: { diary: 'Tagebuch', memory: 'Erinnerung' },
   topics: {
     children: 'Kinder',

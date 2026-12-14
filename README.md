@@ -5,9 +5,11 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
 1. **Record** in the web app (PWA) on the phone. The recording is kept in the browser (IndexedDB) first and
    uploaded as soon as the server can be reached – nothing is lost without a network.
 2. **Transcribe** with Whisper through an OpenAI-compatible service (speaches or whisper.cpp locally, or any
-   other with `/v1/audio/transcriptions`).
+   other with `/v1/audio/transcriptions`). The names the author confirmed in earlier entries go along as a hint, so
+   that Whisper spells rare names such as “Marie” the way the family does. With a cloud service these names leave
+   the server along with the recording.
 3. **Classify** with a language model in Ollama or an OpenAI-compatible server such as llama.cpp (default
-   `qwen3.5:4b`): title, mood (positive, negative, informative), whether it concerns the family, and the family
+   `qwen3.5:4b`): title, mood (positive, negative, neutral), whether it concerns the family, and the family
    members mentioned. The relation (“Uroma” → great-grandmother, “Grandpa Joe” → grandfather) comes from a fixed
    word list for German and English, not from the model – the model mixed up generations in `eval/`. Whatever
    the list does not recognise (“Greta”, “the little one”) is set to “unknown”.
@@ -53,7 +55,7 @@ groups under “Known people” to edit or remove; “Download my diary” inclu
 
 **Model accuracy** (account page, admins only): per field – mood, family, kind, period, places, topics, people –
 how many confirmed entries carry a suggestion, how many were corrected and the most common correction
-(“Mood: 12% corrected (5 of 41) · most often Informative → Positive”). It counts the confirmed entries of all
+(“Mood: 12% corrected (5 of 41) · most often Neutral → Positive”). It counts the confirmed entries of all
 accounts, but shows only numbers and fixed values such as moods and relations – no text, names or places. A field
 counts only entries classified after the model was first asked for it (people: from this version on). Also as
 JSON: `GET /api/stats/corrections?since=YYYY-MM-DD`.
@@ -83,7 +85,7 @@ Everything lives in the data directory:
 - `journal/<account>/<year>/<date>_<time>_<random>.md` – confirmed entries as Markdown with YAML front matter
   (author, mood, family, shared, kind, period, places, topics, people with relation), readable without this app
 
-The mood values (`positive`, `negative`, `informative`) are the same as for stories in GoTree, so a later
+The mood values (`positive`, `negative`, `informative` – shown as “Neutral”) are the same as for stories in GoTree, so a later
 hand-over needs no conversion.
 
 ## Backup
@@ -187,7 +189,8 @@ can download it there, so `ollama pull` is not needed.
 | GoTree address and API token (role `edit`) | `TAGEBUCH_GOTREE_URL`, `TAGEBUCH_GOTREE_TOKEN` | –, – (off) |
 
 Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
-wrong on short recordings.
+wrong on short recordings. Do not give whisper-server a fixed `--prompt`: Tagebuch sends each author's names with
+the recording, and a server-wide prompt would also bias other clients such as a voice assistant.
 
 `COMPOSE_PROFILES` (`stt`, `llm`, `https`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
 many cores the two services take (default 4).

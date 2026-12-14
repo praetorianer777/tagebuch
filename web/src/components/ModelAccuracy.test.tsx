@@ -67,7 +67,7 @@ describe('ModelAccuracy', () => {
   it('shows one line per field in words', async () => {
     render(<ModelAccuracy />, { wrapper })
     await screen.findByText(/12% corrected \(5 of 41\)/)
-    expect(row('Mood')).toHaveTextContent('Mood: 12% corrected (5 of 41) · most often Informative → Positive')
+    expect(row('Mood')).toHaveTextContent('Mood: 12% corrected (5 of 41) · most often Neutral → Positive')
     expect(row('Family')).toHaveTextContent('2% corrected (1 of 41) · most often yes → no')
     expect(row('Kind')).toHaveTextContent('no confirmed entries with a suggestion yet')
     expect(row('Period')).toHaveTextContent('15% corrected (3 of 20) · 1 changed · 2 added')
@@ -93,7 +93,7 @@ describe('ModelAccuracy', () => {
     const heading = await screen.findByRole('heading', { name: 'Genauigkeit des Modells' })
     const box = heading.parentElement as HTMLElement
     expect(
-      await within(box).findByText(/12 % korrigiert \(5 von 41\) · am häufigsten Informativ → Positiv/),
+      await within(box).findByText(/12 % korrigiert \(5 von 41\) · am häufigsten Neutral → Positiv/),
     ).toBeTruthy()
   })
 })
