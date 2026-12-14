@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-14
+
 ### Security
 
 - Recordings are no longer kept in the browser's cache. On a phone or computer shared by several accounts, the
