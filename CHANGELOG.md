@@ -8,6 +8,10 @@
   next person could otherwise play a private recording for up to a day after the owner logged out, and a recording
   stayed playable for a day after its entry stopped being shared.
 
+- Reminders can no longer be used to make the server send requests into its own network. Any account could register
+  a push address whose name pointed to a local service, or that redirected there; pushes now only go to public
+  addresses and follow no redirects.
+
 ## [0.7.1] - 2026-12-14
 
 ### Added

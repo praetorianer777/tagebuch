@@ -143,7 +143,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("VAPID keys: %w", err)
 	}
-	reminders := &push.Reminders{Store: st, Keys: vapid, Client: &http.Client{Timeout: 30 * time.Second}, Log: log,
+	reminders := &push.Reminders{Store: st, Keys: vapid, Client: push.NewClient(), Log: log,
 		Now: time.Now, Interval: 30 * time.Second}
 	go reminders.Run(ctx)
 
