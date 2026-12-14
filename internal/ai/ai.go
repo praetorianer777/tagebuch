@@ -76,8 +76,10 @@ type Transcriber struct {
 	Client   *http.Client
 }
 
-// Transcribe returns the text spoken in the audio file at path.
-func (t Transcriber) Transcribe(ctx context.Context, path string) (string, error) {
+// Transcribe returns the text spoken in the audio file at path. prompt, if
+// not empty, is text the service treats as said before the recording, such
+// as names it should spell the way the family does.
+func (t Transcriber) Transcribe(ctx context.Context, path, prompt string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -95,6 +97,9 @@ func (t Transcriber) Transcribe(ctx context.Context, path string) (string, error
 	fields := map[string]string{"model": t.Model, "response_format": "json"}
 	if t.Language != "" && t.Language != "auto" {
 		fields["language"] = t.Language
+	}
+	if prompt != "" {
+		fields["prompt"] = prompt
 	}
 	for k, v := range fields {
 		if err := mw.WriteField(k, v); err != nil {

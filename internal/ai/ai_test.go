@@ -12,8 +12,10 @@ import (
 )
 
 func TestTranscribe(t *testing.T) {
+	var prompt string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/audio/transcriptions" || r.FormValue("language") != "de" || r.FormValue("model") != "m" {
+		if r.URL.Path != "/v1/audio/transcriptions" || r.FormValue("language") != "de" || r.FormValue("model") != "m" ||
+			r.FormValue("prompt") != prompt {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
@@ -26,9 +28,11 @@ func TestTranscribe(t *testing.T) {
 	defer srv.Close()
 	path := filepath.Join(t.TempDir(), "a.webm")
 	_ = os.WriteFile(path, []byte("audio"), 0o600)
-	text, err := Transcriber{URL: srv.URL, Model: "m", Language: "de"}.Transcribe(context.Background(), path)
-	if err != nil || text != "Hallo Welt." {
-		t.Fatalf("got %q, %v", text, err)
+	for _, prompt = range []string{"Marie, Paul.", ""} {
+		text, err := Transcriber{URL: srv.URL, Model: "m", Language: "de"}.Transcribe(context.Background(), path, prompt)
+		if err != nil || text != "Hallo Welt." {
+			t.Fatalf("prompt %q: got %q, %v", prompt, text, err)
+		}
 	}
 }
 

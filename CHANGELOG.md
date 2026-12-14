@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Transcription gets the names the author confirmed in earlier entries as a hint, so that rare names such as
+  “Marie” are recognised and spelled the way the family spells them. Each account sends its own names.
+
 ### Changed
 
 - The mood “Informative” is now called “Neutral”, and the language model is told that an ordinary day without a

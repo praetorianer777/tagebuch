@@ -5,7 +5,8 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
 1. **Record** in the web app (PWA) on the phone. The recording is kept in the browser (IndexedDB) first and
    uploaded as soon as the server can be reached – nothing is lost without a network.
 2. **Transcribe** with Whisper through an OpenAI-compatible service (speaches or whisper.cpp locally, or any
-   other with `/v1/audio/transcriptions`).
+   other with `/v1/audio/transcriptions`). The names the author confirmed in earlier entries go along as a hint, so
+   that Whisper spells rare names such as “Marie” the way the family does.
 3. **Classify** with a language model in Ollama or an OpenAI-compatible server such as llama.cpp (default
    `qwen3.5:4b`): title, mood (positive, negative, neutral), whether it concerns the family, and the family
    members mentioned. The relation (“Uroma” → great-grandmother, “Grandpa Joe” → grandfather) comes from a fixed
@@ -187,7 +188,8 @@ can download it there, so `ollama pull` is not needed.
 | GoTree address and API token (role `edit`) | `TAGEBUCH_GOTREE_URL`, `TAGEBUCH_GOTREE_TOKEN` | –, – (off) |
 
 Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
-wrong on short recordings.
+wrong on short recordings. Do not give whisper-server a fixed `--prompt`: Tagebuch sends each author's names with
+the recording, and a server-wide prompt would also bias other clients such as a voice assistant.
 
 `COMPOSE_PROFILES` (`stt`, `llm`, `https`) selects the bundled services. `STT_CPUS` and `OLLAMA_CPUS` in `.env` limit how
 many cores the two services take (default 4).

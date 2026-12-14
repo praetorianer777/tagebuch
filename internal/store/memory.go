@@ -73,6 +73,35 @@ func (s *Store) KnownPersons(ctx context.Context, userID int64) ([]KnownPerson, 
 	return list, rows.Err()
 }
 
+// SpokenNames lists the names the user's confirmed entries taught, as
+// single persons or as members of a group, most often confirmed first and
+// at most limit of them. Transcription gets them as a hint, so that rare
+// names are spelled the way the family spells them.
+func (s *Store) SpokenNames(ctx context.Context, userID int64, limit int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT MAX(name) FROM (
+			SELECT name, count, updated_at FROM person_memory WHERE user_id = ? AND name <> ''
+			UNION ALL
+			SELECT json_extract(m.value, '$.name'), g.count, g.updated_at
+			FROM person_groups g, json_each(g.members) m
+			WHERE g.user_id = ? AND json_extract(m.value, '$.name') <> ''
+		)
+		GROUP BY lower(name) ORDER BY SUM(count) DESC, MAX(updated_at) DESC, lower(name) LIMIT ?`,
+		userID, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := []string{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		names = append(names, n)
+	}
+	return names, rows.Err()
+}
+
 // ForgetPerson removes one key from the user's person memory.
 func (s *Store) ForgetPerson(ctx context.Context, userID int64, key string) error {
 	err := s.exec(ctx, `DELETE FROM person_memory WHERE user_id = ? AND key IN (?, ?)`, userID, storedKeys(key)[0],

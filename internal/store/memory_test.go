@@ -142,3 +142,42 @@ func TestMemoryKeyFoldsArticlesAndPlurals(t *testing.T) {
 		}
 	}
 }
+
+func TestSpokenNames(t *testing.T) {
+	st, anna := setup(t)
+	ctx := context.Background()
+	bob, err := st.CreateUser(ctx, store.UserInput{Username: "bob", Password: "geheim123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		e := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "Marie", Relation: "partner"}}})
+		confirmWith(t, st, e, []store.Person{{Mention: "Marie", Name: "Marie", Relation: "partner"},
+			{Mention: "Oma", Relation: "grandmother"}})
+	}
+	e := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "die Kinder", Relation: "child"}}})
+	e = save(t, st, e, []store.Person{
+		{Mention: "die Kinder", Name: "Paul", Relation: "son", Group: "die Kinder"},
+		{Mention: "die Kinder", Name: "Marie", Relation: "partner", Group: "die Kinder"},
+	}, []store.GroupSplit{{Mention: "die Kinder", Members: []store.GroupMember{
+		{Name: "Paul", Relation: "son"}, {Name: "Marie", Relation: "partner"}}}})
+	if _, err := st.Confirm(ctx, e.ID, anna); err != nil {
+		t.Fatal(err)
+	}
+	b := classified(t, st, bob.ID, store.Classification{Persons: []store.Person{{Mention: "Gerd", Relation: "father"}}})
+	confirmWith(t, st, b, []store.Person{{Mention: "Gerd", Name: "Gerd", Relation: "father"}})
+
+	got, err := st.SpokenNames(ctx, anna, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, []string{"Marie", "Paul"}) {
+		t.Fatalf("names: %q", got)
+	}
+	if got, _ := st.SpokenNames(ctx, anna, 1); !reflect.DeepEqual(got, []string{"Marie"}) {
+		t.Fatalf("limited: %q", got)
+	}
+	if got, _ := st.SpokenNames(ctx, bob.ID, 10); !reflect.DeepEqual(got, []string{"Gerd"}) {
+		t.Fatalf("bob: %q", got)
+	}
+}

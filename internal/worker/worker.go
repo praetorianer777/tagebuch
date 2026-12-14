@@ -14,10 +14,16 @@ import (
 	"github.com/praetorianer777/tagebuch/internal/store"
 )
 
-// Transcriber turns a recording into text.
+// Transcriber turns a recording into text; prompt is a hint such as the
+// names the speaker uses.
 type Transcriber interface {
-	Transcribe(ctx context.Context, path string) (string, error)
+	Transcribe(ctx context.Context, path, prompt string) (string, error)
 }
+
+// promptNames is how many names a recording's hint carries: Whisper reads
+// only about 220 tokens of prompt, and a long list of names makes it hear
+// them where none was said.
+const promptNames = 40
 
 // Classifier proposes mood, family, persons, kind, period, places and
 // topics for a text.
@@ -95,8 +101,12 @@ func (w *Worker) Step(ctx context.Context) (bool, error) {
 	}
 	switch e.Status {
 	case store.StatusQueued:
+		names, err := w.Store.SpokenNames(ctx, e.UserID, promptNames)
+		if err != nil {
+			return true, err
+		}
 		start := time.Now()
-		text, err := w.Transcriber.Transcribe(ctx, w.AudioPath(e.AudioPath))
+		text, err := w.Transcriber.Transcribe(ctx, w.AudioPath(e.AudioPath), namesPrompt(names))
 		if err != nil {
 			return true, w.fail(ctx, e, err)
 		}
@@ -144,4 +154,13 @@ func classification(r ai.Result) store.Classification {
 		c.Persons = append(c.Persons, p)
 	}
 	return c
+}
+
+// namesPrompt writes names the way they would appear in a transcript, so
+// Whisper takes them as earlier speech rather than as an instruction.
+func namesPrompt(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return strings.Join(names, ", ") + "."
 }
