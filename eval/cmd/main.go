@@ -105,8 +105,16 @@ func (rec *recorder) content() string {
 		Message struct {
 			Content string `json:"content"`
 		} `json:"message"`
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
 	}
 	_ = json.Unmarshal(rec.last, &a)
+	if len(a.Choices) > 0 {
+		return a.Choices[0].Message.Content
+	}
 	return a.Message.Content
 }
 
@@ -236,7 +244,8 @@ func summarize(rows []row) summary {
 }
 
 func main() {
-	url := flag.String("url", "http://127.0.0.1:11434", "Ollama URL")
+	url := flag.String("url", "http://127.0.0.1:11434", "server URL")
+	api := flag.String("api", ai.APIOllama, "ollama, or openai for an OpenAI-compatible server such as llama-server; its key comes from EVAL_LLM_KEY")
 	model := flag.String("model", "qwen3.5:9b", "model")
 	variant := flag.String("variant", "new", "new or baseline")
 	dir := flag.String("dir", "eval", "directory of testset.jsonl and the results")
@@ -266,7 +275,7 @@ func main() {
 
 	ctx := context.Background()
 	rec := &recorder{}
-	c := ai.Classifier{API: ai.APIOllama, URL: *url, Model: *model, Client: &http.Client{Transport: rec}}
+	c := ai.Classifier{API: *api, URL: *url, Model: *model, Key: os.Getenv("EVAL_LLM_KEY"), Client: &http.Client{Transport: rec}}
 	classify := c.Classify
 	if *variant == "baseline" {
 		classify = func(ctx context.Context, text string) (ai.Result, error) { return baseline(ctx, *url, *model, text) }
