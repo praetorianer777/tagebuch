@@ -50,14 +50,18 @@ describe('useRecorder', () => {
     )
     vi.stubGlobal('requestAnimationFrame', () => 1)
     vi.stubGlobal('cancelAnimationFrame', () => {})
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }))
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+      value: { getUserMedia },
     })
     const onDone = vi.fn()
     const { result, unmount } = renderHook(() => useRecorder(onDone))
     await act(() => result.current.start())
     expect(result.current.state).toBe('recording')
+    expect(getUserMedia).toHaveBeenCalledWith({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+    })
     unmount()
     expect(onDone).toHaveBeenCalledOnce()
     expect(onDone.mock.calls[0]?.[0].blob.size).toBeGreaterThan(0)

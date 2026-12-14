@@ -9,6 +9,10 @@
 
 ### Changed
 
+- Recordings are made without the phone's call filters for echo and noise. They clipped word endings and quiet
+  consonants, so Whisper only got fast speech right when it was slow and clear; Whisper copes with background
+  noise on its own.
+
 - The mood “Informative” is now called “Neutral”, and the language model is told that an ordinary day without a
   clear feeling belongs there. With mixed feelings it picks the one that weighs more. Entries keep their mood;
   exports and GoTree still use the value `informative`.
