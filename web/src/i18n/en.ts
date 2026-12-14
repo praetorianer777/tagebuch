@@ -112,7 +112,7 @@ export const en = {
     password: 'Password',
     submit: 'Log in',
   },
-  moods: { positive: 'Positive', negative: 'Negative', informative: 'Informative' } as Record<Mood, string>,
+  moods: { positive: 'Positive', negative: 'Negative', informative: 'Neutral' } as Record<Mood, string>,
   kinds: { diary: 'Diary', memory: 'Memory' } as Record<Kind, string>,
   topics: {
     children: 'Children',

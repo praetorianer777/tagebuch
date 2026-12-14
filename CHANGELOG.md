@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The mood “Informative” is now called “Neutral”, and the language model is told that an ordinary day without a
+  clear feeling belongs there. With mixed feelings it picks the one that weighs more. Entries keep their mood;
+  exports and GoTree still use the value `informative`.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added

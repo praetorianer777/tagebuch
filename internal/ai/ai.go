@@ -250,7 +250,8 @@ title – a short heading for the entry, at most six words, in the language of t
 mood – which feeling prevails:
 - positive: a pleasant, happy or relieving experience
 - negative: a stressful, sad, annoying or frightening experience
-- informative: factual information or a note for later, without a clear feeling
+- informative: neutral – an ordinary day, facts or a note for later, without a clear feeling either way
+With mixed feelings, choose the one that weighs more; informative only when there is no clear feeling.
 
 family – does the entry concern the speaker's own family (including ancestors and the family's pets)? Memories and stories about relatives or the family's past count as family too, also the speaker's own childhood with their parents or grandparents. Friends, colleagues, neighbours and bosses do not count.
 
