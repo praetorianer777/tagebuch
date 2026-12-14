@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-14
+
 ### Added
 
 - Transcription gets the names the author confirmed in earlier entries as a hint, so that rare names such as
