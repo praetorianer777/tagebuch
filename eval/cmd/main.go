@@ -278,6 +278,9 @@ func main() {
 	c := ai.Classifier{API: *api, URL: *url, Model: *model, Key: os.Getenv("EVAL_LLM_KEY"), Client: &http.Client{Transport: rec}}
 	classify := c.Classify
 	if *variant == "baseline" {
+		if *api != ai.APIOllama {
+			log.Fatal("the baseline variant only speaks Ollama's API")
+		}
 		classify = func(ctx context.Context, text string) (ai.Result, error) { return baseline(ctx, *url, *model, text) }
 	}
 	if _, err := classify(ctx, "Warmup."); err != nil {

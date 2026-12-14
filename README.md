@@ -6,7 +6,8 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
    uploaded as soon as the server can be reached – nothing is lost without a network.
 2. **Transcribe** with Whisper through an OpenAI-compatible service (speaches or whisper.cpp locally, or any
    other with `/v1/audio/transcriptions`). The names the author confirmed in earlier entries go along as a hint, so
-   that Whisper spells rare names such as “Marie” the way the family does.
+   that Whisper spells rare names such as “Marie” the way the family does. With a cloud service these names leave
+   the server along with the recording.
 3. **Classify** with a language model in Ollama or an OpenAI-compatible server such as llama.cpp (default
    `qwen3.5:4b`): title, mood (positive, negative, neutral), whether it concerns the family, and the family
    members mentioned. The relation (“Uroma” → great-grandmother, “Grandpa Joe” → grandfather) comes from a fixed

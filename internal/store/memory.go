@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"strings"
 
 	"github.com/praetorianer777/tagebuch/internal/kin"
@@ -75,31 +76,66 @@ func (s *Store) KnownPersons(ctx context.Context, userID int64) ([]KnownPerson, 
 
 // SpokenNames lists the names the user's confirmed entries taught, as
 // single persons or as members of a group, most often confirmed first and
-// at most limit of them. Transcription gets them as a hint, so that rare
-// names are spelled the way the family spells them.
+// at most limit of them, each in its latest spelling. Transcription gets
+// them as a hint, so that rare names are spelled the way the family does.
 func (s *Store) SpokenNames(ctx context.Context, userID int64, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT MAX(name) FROM (
-			SELECT name, count, updated_at FROM person_memory WHERE user_id = ? AND name <> ''
-			UNION ALL
-			SELECT json_extract(m.value, '$.name'), g.count, g.updated_at
-			FROM person_groups g, json_each(g.members) m
-			WHERE g.user_id = ? AND json_extract(m.value, '$.name') <> ''
-		)
-		GROUP BY lower(name) ORDER BY SUM(count) DESC, MAX(updated_at) DESC, lower(name) LIMIT ?`,
-		userID, userID, limit)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT name, count, updated_at FROM person_memory WHERE user_id = ? AND name <> ''
+		UNION ALL
+		SELECT json_extract(m.value, '$.name'), g.count, g.updated_at
+		FROM person_groups g, json_each(g.members) m
+		WHERE g.user_id = ? AND json_extract(m.value, '$.name') <> ''`, userID, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	names := []string{}
+	// One person is often stored under several keys ("oma gertrud" and
+	// "gertrud") and again as a group member, so the largest count stands
+	// for the name rather than the sum.
+	type spoken struct {
+		name, latest string
+		count        int
+	}
+	byName := map[string]*spoken{}
 	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
+		var name, at string
+		var n int
+		if err := rows.Scan(&name, &n, &at); err != nil {
 			return nil, err
 		}
-		names = append(names, n)
+		key := strings.ToLower(name)
+		p := byName[key]
+		if p == nil {
+			p = &spoken{}
+			byName[key] = p
+		}
+		if at > p.latest {
+			p.name, p.latest = name, at
+		}
+		p.count = max(p.count, n)
 	}
-	return names, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	list := make([]*spoken, 0, len(byName))
+	for _, p := range byName {
+		list = append(list, p)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if a.count != b.count {
+			return a.count > b.count
+		}
+		if a.latest != b.latest {
+			return a.latest > b.latest
+		}
+		return a.name < b.name
+	})
+	names := make([]string, 0, min(limit, len(list)))
+	for _, p := range list[:min(limit, len(list))] {
+		names = append(names, p.name)
+	}
+	return names, nil
 }
 
 // ForgetPerson removes one key from the user's person memory.

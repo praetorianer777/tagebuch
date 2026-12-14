@@ -209,17 +209,23 @@ func TestGroupExpandsInNextEntry(t *testing.T) {
 	}
 }
 
-type promptSTT struct{ prompts *[]string }
+type promptSTT struct {
+	prompts *[]string
+	echo    bool
+}
 
 func (p promptSTT) Transcribe(_ context.Context, _, prompt string) (string, error) {
 	*p.prompts = append(*p.prompts, prompt)
+	if p.echo && prompt != "" {
+		return " marie! ", nil
+	}
 	return "Heute mit Marie im Park.", nil
 }
 
 func TestTranscriptionGetsTheAuthorsNames(t *testing.T) {
 	var prompts []string
 	w, st, _ := setup(t, nil, func() (ai.Result, error) { return ai.Result{}, nil })
-	w.Transcriber = promptSTT{&prompts}
+	w.Transcriber = promptSTT{prompts: &prompts}
 	ctx := context.Background()
 	if _, err := w.Step(ctx); err != nil {
 		t.Fatal(err)
@@ -250,5 +256,21 @@ func TestTranscriptionGetsTheAuthorsNames(t *testing.T) {
 	}
 	if len(prompts) != 2 || prompts[0] != "" || prompts[1] != "Marie." {
 		t.Fatalf("prompts: %q", prompts)
+	}
+
+	// Whisper repeating the names on a silent recording is no speech.
+	w.Transcriber = promptSTT{prompts: &prompts, echo: true}
+	third, _, err := st.CreateEntry(ctx, store.NewEntry{UserID: first.UserID, RecordedAt: time.Now(),
+		AudioPath: "c.webm", AudioMime: "audio/webm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := w.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := st.Entry(ctx, third.ID); got.Status != store.StatusFailed {
+		t.Fatalf("echoed prompt: status %s, text %q", got.Status, got.Text)
 	}
 }

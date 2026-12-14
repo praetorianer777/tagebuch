@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/praetorianer777/tagebuch/internal/ai"
 	"github.com/praetorianer777/tagebuch/internal/kin"
@@ -106,12 +107,14 @@ func (w *Worker) Step(ctx context.Context) (bool, error) {
 			return true, err
 		}
 		start := time.Now()
-		text, err := w.Transcriber.Transcribe(ctx, w.AudioPath(e.AudioPath), namesPrompt(names))
+		prompt := namesPrompt(names)
+		text, err := w.Transcriber.Transcribe(ctx, w.AudioPath(e.AudioPath), prompt)
 		if err != nil {
 			return true, w.fail(ctx, e, err)
 		}
 		w.Log.Info("transcribed", "entry", e.ID, "secs", time.Since(start).Round(time.Second), "chars", len(text))
-		if text == "" {
+		// On silence Whisper may just repeat its prompt.
+		if text == "" || (prompt != "" && sameWords(text, prompt)) {
 			return true, w.Store.Fail(ctx, e.ID, "No speech was recognised in the recording.")
 		}
 		return true, w.Store.SaveTranscript(ctx, e.ID, text)
@@ -163,4 +166,13 @@ func namesPrompt(names []string) string {
 		return ""
 	}
 	return strings.Join(names, ", ") + "."
+}
+
+func sameWords(a, b string) bool {
+	words := func(s string) string {
+		return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		}), " ")
+	}
+	return words(a) == words(b)
 }
