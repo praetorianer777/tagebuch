@@ -79,6 +79,8 @@ export const en = {
     gotree_unreachable: (p: ErrorParams) => `GoTree cannot be reached (${p.detail}).`,
     gotree_bad_token: 'GoTree does not accept the token. An admin can enter a new one under ⚙ → Services.',
     gotree_read_only: 'The GoTree token may only read. It needs the access “edit”.',
+    gotree_missing_scopes: (p: ErrorParams) =>
+      `The GoTree token lacks permissions: ${p.scopes}. Create a token with the preset “edit”, or with the permissions from the hint under ⚙ → Services → GoTree.`,
     gotree_rejected: (p: ErrorParams) => `GoTree did not accept the story: ${p.detail}`,
     gotree_failed: (p: ErrorParams) => `GoTree failed: ${p.detail}`,
     gotree_too_old: (p: ErrorParams) =>
@@ -449,7 +451,7 @@ export const en = {
       gotreeToken: 'API token',
     } as Record<string, string>,
     gotreeHint:
-      'Family entries can be sent to GoTree as stories. In GoTree, create a token with access “edit” under Settings → API tokens. GoTree needs a version after 0.1.0.',
+      'Family entries can be sent to GoTree as stories. In GoTree, create a token under Settings → API tokens: preset “edit”, or custom with stories and media write, persons and tree read, private, and own content only. GoTree needs a version after 0.1.0.',
     gotreeOk: (version: string, persons: number) =>
       `GoTree ${version} answers, ${plural(persons, '1 person', '# people')} in the tree, the token may edit.`,
     empty: 'not set',

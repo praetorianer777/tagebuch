@@ -201,11 +201,25 @@ With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `lat
 ### Sending entries to GoTree
 
 1. GoTree needs a version that takes stories by external id, i.e. a version after 0.1.0.
-2. In GoTree, under **Settings → API tokens**, create a token with access **edit** (named e.g. “Tagebuch”; every
-   change Tagebuch makes shows under that name in GoTree's change log). A read token is not enough.
+2. In GoTree, under **Settings → API tokens**, create a token (named e.g. “Tagebuch”; every change Tagebuch makes
+   shows under that name in GoTree's change log). Either take the preset **edit**, or give it only what Tagebuch
+   needs:
+
+   | Permission | Why |
+   |---|---|
+   | `stories:write` | create and replace the stories |
+   | `media:write` | upload the recordings |
+   | `persons:read` | find the people mentioned |
+   | `tree:read` | resolve relations such as “Oma” from your place in the tree |
+   | private | ask how two people are related, which GoTree treats as private |
+   | own content only | optional; the token then changes only the stories and recordings it made |
+
+   GoTree's preset “Companion app: stories and recordings” lacks `tree:read` and private. A read token is not
+   enough.
 3. In Tagebuch, an admin enters GoTree's address and the token under ⚙ → Services → GoTree (or sets
    `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`) and presses “Test connection”: it reports an unreachable
-   server, a wrong or read-only token and a GoTree that is too old. The token is never shown again or logged.
+   server, a wrong or read-only token, the permissions a token lacks and a GoTree that is too old. The check
+   changes nothing in GoTree. The token is never shown again or logged.
 4. Each account picks who it is in the tree under ⚙ → GoTree. That person becomes the stories' author, and
    relations in the entries (“Oma”) are taken from them.
 5. On a confirmed family entry, “Send to GoTree” shows the story and, for each person in the entry, the people in

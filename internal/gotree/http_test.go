@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,8 +23,8 @@ func TestHTTP(t *testing.T) {
 	if ok, err := c.SupportsExternalIDs(ctx); !ok || err != nil {
 		t.Fatalf("external ids: %v %v", ok, err)
 	}
-	if ok, err := c.CanEdit(ctx); !ok || err != nil {
-		t.Fatalf("edit token: %v %v", ok, err)
+	if missing, err := c.MissingScopes(ctx); len(missing) != 0 || err != nil {
+		t.Fatalf("edit token: %v %v", missing, err)
 	}
 	found, err := c.SearchPersons(ctx, "greta", 20)
 	if err != nil || len(found) != 1 || found[0].ID != 2 || found[0].Sex != "F" {
@@ -85,8 +86,8 @@ func TestHTTP(t *testing.T) {
 	}
 
 	read := &gotree.HTTP{BaseURL: fake.URL, Token: gotreetest.ReadToken}
-	if ok, err := read.CanEdit(ctx); ok || err != nil {
-		t.Fatalf("read token: %v %v", ok, err)
+	if _, err := read.MissingScopes(ctx); !errors.Is(err, gotree.ErrForbidden) {
+		t.Fatalf("read token: %v", err)
 	}
 	if _, err := read.PutStory(ctx, s); !errors.Is(err, gotree.ErrForbidden) {
 		t.Fatalf("read token writes: %v", err)
@@ -95,7 +96,7 @@ func TestHTTP(t *testing.T) {
 	if _, err := bad.CountPersons(ctx); !errors.Is(err, gotree.ErrUnauthorized) {
 		t.Fatalf("bad token: %v", err)
 	}
-	if _, err := bad.CanEdit(ctx); !errors.Is(err, gotree.ErrUnauthorized) {
+	if _, err := bad.MissingScopes(ctx); !errors.Is(err, gotree.ErrUnauthorized) {
 		t.Fatalf("bad token edit check: %v", err)
 	}
 	gone := &gotree.HTTP{BaseURL: "http://127.0.0.1:1", Token: gotreetest.EditToken}
@@ -136,4 +137,40 @@ func TestChoiceKeyAndMayBe(t *testing.T) {
 	if gotree.Shaped("unknown") || gotree.Shaped("other") || !gotree.Shaped("cousin") || !gotree.Shaped("aunt") {
 		t.Error("Shaped")
 	}
+}
+
+func TestMissingScopes(t *testing.T) {
+	ctx := context.Background()
+	fake := gotreetest.New(t)
+	fake.AddPerson(1, "Hilde", "Weber", "F")
+	c := &gotree.HTTP{BaseURL: fake.URL, Token: gotreetest.ScopedToken}
+
+	fake.Do(func(f *gotreetest.Server) { f.Scopes = gotreetest.Companion })
+	missing, err := c.MissingScopes(ctx)
+	if err != nil || !slices.Equal(missing, []string{"tree:read", "private"}) {
+		t.Fatalf("companion preset: %v %v", missing, err)
+	}
+	_, err = c.Relatives(ctx, 1, 2, 2)
+	var se *gotree.StatusError
+	if !errors.As(err, &se) || !errors.Is(err, gotree.ErrForbidden) || !slices.Equal(se.MissingScopes, []string{"tree:read"}) {
+		t.Fatalf("relatives without tree:read: %v", err)
+	}
+
+	fake.Do(func(f *gotreetest.Server) {
+		f.Scopes = append(slices.Clone(gotreetest.Companion), "tree:read", "private")
+	})
+	if missing, err := c.MissingScopes(ctx); len(missing) != 0 || err != nil {
+		t.Fatalf("enough scopes: %v %v", missing, err)
+	}
+	fake.Do(func(f *gotreetest.Server) {
+		f.Scopes = []string{"persons:read", "tree:read", "private", "stories:read"}
+	})
+	if missing, err := c.MissingScopes(ctx); !slices.Equal(missing, []string{"stories:write", "media:write"}) || err != nil {
+		t.Fatalf("read scopes only: %v %v", missing, err)
+	}
+	fake.Do(func(f *gotreetest.Server) {
+		if len(f.Stories) != 0 || len(f.Media) != 0 {
+			t.Errorf("the check stored something: %v %v", f.Stories, f.Media)
+		}
+	})
 }

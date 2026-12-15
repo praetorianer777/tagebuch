@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A GoTree token with chosen permissions, such as GoTree's companion app preset, is no longer reported as
+  read-only. The connection test and sending name the permissions the token lacks, and the README lists the
+  ones Tagebuch needs.
+
 ## [0.7.2] - 2026-12-14
 
 ### Security

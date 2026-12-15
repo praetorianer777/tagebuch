@@ -13,7 +13,7 @@ GoTree needs a version that has external ids on stories (after 0.1.0; on main si
 
 ## Decisions
 
-1. **One token for the installation.** An admin enters GoTree's address and an API token with role `edit` under
+1. **One token for the installation.** An admin enters GoTree's address and an API token with the preset `edit`, or the scopes listed in the README, under
    ⚙ → Services → GoTree, or sets `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`. The token is stored like the
    other service keys: never sent back to a browser, never logged. Every change shows in GoTree's change log
    under the token's name, not the Tagebuch account; Tagebuch logs who sent which entry.
@@ -42,8 +42,11 @@ GoTree needs a version that has external ids on stories (after 0.1.0; on main si
 1. `GET /api/health`: unreachable → `gotree_unreachable`.
 2. `GET /api/openapi.json` lists `/api/stories/by-external/{externalId}`: otherwise `gotree_too_old`.
 3. `GET /api/persons?limit=1` with the token: 401 → `gotree_bad_token`.
-4. `PUT /api/media/0` with `{}`: GoTree refuses writes of a read token with 403 before it looks at the request
-   (`gotree_read_only`); an edit token gets 404, as there is no medium 0, and nothing is written.
+4. The scopes, each probed with id 0, which never exists: `GET /api/persons?limit=1`, `GET /api/tree/0`,
+   `GET /api/relationship?a=0&b=0`, `PUT /api/stories/0` and `PUT /api/media/0` with `{}`. GoTree checks a
+   token's scopes before it looks for the record, so a token that has them gets a 4xx other than 403 and nothing
+   is written. A 403 with `missingScopes` (GoTree 0.4 and later) collects them into `gotree_missing_scopes`; a
+   plain 403, from an older GoTree's read token or a user who may not edit, is `gotree_read_only`.
 
 Success reports GoTree's version and how many people the tree has.
 
@@ -163,7 +166,8 @@ entries never sent, edited since (`changed`), or with the recording still pendin
 | `gotree_unknown_person` | 400 | Picked oneself as a person GoTree does not have |
 | `gotree_unreachable` | 502 | No answer from GoTree (`detail`) |
 | `gotree_bad_token` | 502 | 401 from GoTree |
-| `gotree_read_only` | 502 | 403 from GoTree |
+| `gotree_missing_scopes` | 502 | 403 from GoTree naming the scopes the token lacks (`scopes`) |
+| `gotree_read_only` | 502 | Any other 403 from GoTree |
 | `gotree_rejected` | 502 | 400/409/415/422 from GoTree (`detail` with the fields) |
 | `gotree_failed` | 502 | Anything else (`status`, `detail`) |
 
@@ -184,7 +188,7 @@ description.
 | `GET`/`PUT /api/stories/by-external/{externalId}` | Read and upsert the story (201 created, 200 replaced) |
 | `POST /api/media?entityType=story&entityId=<id>` | Upload and link the recording; 201 new, 200 known, 413 too large |
 | `PUT /api/media/{id}` | `{"title", "date", "description", "transcript"}` |
-| `PUT /api/media/0` | Read-only token check (never writes) |
+| `GET /api/tree/0`, `GET /api/relationship?a=0&b=0`, `PUT /api/stories/0`, `PUT /api/media/0` | Scope check in the connection test (never writes) |
 
 Not used: `DELETE /api/stories/by-external/{externalId}` (stories stay), places (`placeId`).
 

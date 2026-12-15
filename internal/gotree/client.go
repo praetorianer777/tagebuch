@@ -14,7 +14,9 @@ var (
 	ErrNotFound = errors.New("not found in GoTree")
 	// ErrUnauthorized: the token is unknown, expired or revoked.
 	ErrUnauthorized = errors.New("GoTree refused the token")
-	// ErrForbidden: the token may not do this, e.g. a read token writing.
+	// ErrForbidden: the token may not do this, e.g. a read token writing,
+	// or a token without a scope the request needs (see
+	// StatusError.MissingScopes).
 	ErrForbidden = errors.New("the GoTree token may not do this")
 	// ErrTooLarge: the upload is over GoTree's limit.
 	ErrTooLarge = errors.New("too large for GoTree")
@@ -29,7 +31,11 @@ type StatusError struct {
 	Status int
 	// Message is GoTree's "error" text, or the status text.
 	Message string
-	kind    error
+	// MissingScopes is what GoTree says a token lacks for a 403: scopes
+	// such as "tree:read", and "private". Empty before GoTree 0.4, and for
+	// a refusal that is not about scopes.
+	MissingScopes []string
+	kind          error
 }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("GoTree: %d %s", e.Status, e.Message) }
