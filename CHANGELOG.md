@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-15
+
 ### Fixed
 
 - Correcting a person's name or relation in an already confirmed entry now also corrects what the app remembers
