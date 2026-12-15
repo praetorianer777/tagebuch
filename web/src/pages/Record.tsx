@@ -1,13 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { type ChangeEvent, useCallback, useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { api } from '../api/client'
 import { Icon } from '../components/Icon'
 import { InstallBanner } from '../components/Install'
+import { OnThisDay } from '../components/OnThisDay'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { formatDuration } from '../lib/labels'
 import { useMe } from '../lib/me'
-import { pageTitle, textButton } from '../lib/ui'
+import { pick, prompts } from '../lib/prompts'
+import { card, pageTitle, secondary, textButton } from '../lib/ui'
 import { addPending, flushPending, listPending, UPLOADS_CHANGED } from '../lib/uploads'
 import { type Recording, useRecorder } from '../lib/useRecorder'
 
@@ -20,6 +23,15 @@ export function Record() {
     kind: 'ok' | 'warn'
     text: string
   } | null>(null)
+
+  const people = useQuery({ queryKey: ['known-people'], queryFn: ({ signal }) => api.knownPeople(signal) })
+  const questions = useMemo(() => prompts(t, people.data ?? []), [t, people.data])
+  const [idea, setIdea] = useState<string>()
+  const [answering, setAnswering] = useState<string>()
+  // Read when a recording ends, which happens outside this render.
+  const answeringRef = useRef<string>(undefined)
+  answeringRef.current = answering
+  const shown = idea ?? pick(questions, undefined, seeded(new Date().toDateString()))
 
   const refreshPending = useCallback(
     () => void listPending().then((l) => setPending(l.filter((p) => p.userId === me.id).length)),
@@ -39,7 +51,10 @@ export function Record() {
         blob,
         recordedAt: recordedAt.toISOString(),
         duration,
+        prompt: answeringRef.current,
       })
+      setAnswering(undefined)
+      setIdea(undefined)
       const r = await flushPending(me.id)
       if (r.uploaded > 0) void qc.invalidateQueries()
       setMessage(
@@ -84,7 +99,19 @@ export function Record() {
 
   return (
     <section className="flex flex-col items-center gap-6 pt-4 text-center">
-      <h1 className={pageTitle}>{t.record.heading}</h1>
+      {answering ? (
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-muted">{t.prompts.answering}</p>
+          <h1 className={pageTitle}>{answering}</h1>
+          {!recording && (
+            <button type="button" className={`${textButton} text-muted`} onClick={() => setAnswering(undefined)}>
+              {t.prompts.drop}
+            </button>
+          )}
+        </div>
+      ) : (
+        <h1 className={pageTitle}>{t.record.heading}</h1>
+      )}
 
       <button
         type="button"
@@ -164,7 +191,38 @@ export function Record() {
         <input type="file" accept="audio/*" className="sr-only" onChange={(e) => void onFile(e)} disabled={recording} />
       </label>
 
+      {!recording && !answering && shown && (
+        <div className={`${card} w-full space-y-3 p-4 text-left`}>
+          <p className="text-sm text-muted">{t.prompts.idea}</p>
+          <p className="font-display text-xl leading-snug">{shown}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={secondary} onClick={() => setAnswering(shown)}>
+              {t.prompts.answer}
+            </button>
+            <button
+              type="button"
+              className={`${textButton} text-accent`}
+              onClick={() => setIdea(pick(questions, shown))}
+            >
+              {t.prompts.another}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!recording && <OnThisDay />}
+
       <InstallBanner />
     </section>
   )
+}
+
+/** A random source that gives the same numbers all day, so the suggested question does not change on every visit. */
+function seeded(seed: string) {
+  let h = 2166136261
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0
+    return h / 2 ** 32
+  }
 }

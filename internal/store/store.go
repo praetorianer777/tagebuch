@@ -40,20 +40,22 @@ type Person struct {
 
 // Entry is one recording with its transcript and classification.
 type Entry struct {
-	ID              int64    `json:"id"`
-	UserID          int64    `json:"userId"`
-	Author          string   `json:"author"`
-	Username        string   `json:"-"`
-	Shared          bool     `json:"shared"`
-	RecordedAt      string   `json:"recordedAt"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt"`
-	Status          string   `json:"status"`
-	Error           string   `json:"error"`
-	AudioPath       string   `json:"-"`
-	AudioMime       string   `json:"audioMime"`
-	DurationSeconds float64  `json:"durationSeconds"`
-	Transcript      string   `json:"transcript"`
+	ID              int64   `json:"id"`
+	UserID          int64   `json:"userId"`
+	Author          string  `json:"author"`
+	Username        string  `json:"-"`
+	Shared          bool    `json:"shared"`
+	RecordedAt      string  `json:"recordedAt"`
+	CreatedAt       string  `json:"createdAt"`
+	UpdatedAt       string  `json:"updatedAt"`
+	Status          string  `json:"status"`
+	Error           string  `json:"error"`
+	AudioPath       string  `json:"-"`
+	AudioMime       string  `json:"audioMime"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	Transcript      string  `json:"transcript"`
+	// Prompt is the question the author answered with this recording.
+	Prompt          string   `json:"prompt"`
 	Title           string   `json:"title"`
 	Text            string   `json:"text"`
 	Mood            string   `json:"mood"`
@@ -116,7 +118,7 @@ const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), c
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
 	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
-	e.suggested_persons, e.pending_groups, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
+	e.suggested_persons, e.pending_groups, e.prompt, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id
 	LEFT JOIN gotree_stories g ON g.entry_id = e.id`
@@ -132,7 +134,7 @@ func scanEntry(row scanner) (Entry, error) {
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
-		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups,
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups, &e.Prompt,
 		&storyID, &sentAt, &audio, &sentVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
@@ -185,7 +187,12 @@ type NewEntry struct {
 	AudioPath       string
 	AudioMime       string
 	DurationSeconds float64
+	// Prompt is the question the recording answers, if any.
+	Prompt string
 }
+
+// MaxPrompt is the longest question an entry keeps, in characters.
+const MaxPrompt = 300
 
 // CreateEntry queues a recording for transcription. A repeated ClientID
 // of the same user returns the existing entry and created=false.
@@ -211,10 +218,10 @@ func (s *Store) CreateEntry(ctx context.Context, in NewEntry) (e Entry, created 
 	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO entries (user_id, client_id, recorded_at, created_at, updated_at, status, audio_path, audio_mime,
-			duration_seconds)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			duration_seconds, prompt)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.UserID, clientID, in.RecordedAt.UTC().Format(time.RFC3339), now, now, StatusQueued, in.AudioPath,
-		in.AudioMime, in.DurationSeconds)
+		in.AudioMime, in.DurationSeconds, clip(strings.Join(strings.Fields(strings.ToValidUTF8(in.Prompt, "")), " "), MaxPrompt))
 	if err != nil {
 		return e, false, err
 	}
@@ -1024,4 +1031,24 @@ func (s *Store) exec(ctx context.Context, query string, args ...any) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// clip cuts s to at most n characters.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// OnThisDay returns the user's confirmed entries recorded on the calendar
+// day monthDay ("12-15") of years before year, newest first. offsetMinutes
+// is the reader's offset from UTC, so that an entry recorded at half past
+// midnight counts for the day the author lived it.
+func (s *Store) OnThisDay(ctx context.Context, userID int64, monthDay string, year, offsetMinutes int) ([]Entry,
+	error) {
+	shift := fmt.Sprintf("%+d minutes", offsetMinutes)
+	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.user_id = ? AND e.status = ?
+		AND strftime('%m-%d', e.recorded_at, ?) = ? AND CAST(strftime('%Y', e.recorded_at, ?) AS INTEGER) < ?
+		ORDER BY e.recorded_at DESC LIMIT 20`, userID, StatusConfirmed, shift, monthDay, shift, year)
 }

@@ -79,6 +79,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/entries", s.listEntries)
 			r.Post("/entries", s.createEntry)
 			r.Post("/entries/retry-failed", s.retryFailed)
+			r.Get("/entries/on-this-day", s.onThisDay)
 			r.Get("/entries/{id}", s.getEntry)
 			r.Put("/entries/{id}", s.updateEntry)
 			r.Delete("/entries/{id}", s.deleteEntry)

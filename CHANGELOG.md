@@ -7,6 +7,10 @@
 - Full-text search: every word you type has to occur, as the start of a word, in the text, title, people or places,
   regardless of case and accents (“jurgen” finds “Jürgen”). The results show the passage around the matched words
   with them highlighted.
+- “Today one year ago”: below the recorder you see your entries from the same day in earlier years.
+- Story prompts: when you do not know what to tell, the recorder suggests a question – general ones (“What was
+  your first day at school like?”) and ones about the people you confirmed (“How did you meet Marie?”). Answer it,
+  and the question is kept with the entry and helps to classify it.
 
 ### Changed
 

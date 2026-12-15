@@ -14,6 +14,8 @@ export interface PendingUpload {
   blob: Blob
   recordedAt: string
   duration: number
+  /** The question the recording answers, if the author picked one. */
+  prompt?: string
 }
 
 const DB = 'tagebuch'
@@ -92,6 +94,7 @@ async function doFlush(userId: number): Promise<FlushResult> {
     form.append('clientId', p.clientId)
     form.append('recordedAt', p.recordedAt)
     form.append('duration', String(p.duration))
+    if (p.prompt) form.append('prompt', p.prompt)
     form.append('audio', p.blob, `aufnahme.${extensionFor(p.blob.type)}`)
     try {
       await api.upload(form)

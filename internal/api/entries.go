@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,23 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	list, err := s.Store.ListEntries(r.Context(), f)
 	ownGoTreeOnly(list, userFrom(r).ID)
+	s.respond(w, http.StatusOK, list, err)
+}
+
+var monthDay = regexp.MustCompile(`^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$`)
+
+// onThisDay lists the user's entries from the same calendar day in earlier
+// years: day=MM-DD, year=YYYY and offset (minutes east of UTC) as the phone
+// sees them.
+func (s *Server) onThisDay(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	year, errY := strconv.Atoi(q.Get("year"))
+	offset, errO := strconv.Atoi(q.Get("offset"))
+	if !monthDay.MatchString(q.Get("day")) || errY != nil || errO != nil || offset < -16*60 || offset > 16*60 {
+		writeError(w, http.StatusBadRequest, "invalid_day", "want day=MM-DD, year and offset in minutes")
+		return
+	}
+	list, err := s.Store.OnThisDay(r.Context(), userFrom(r).ID, q.Get("day"), year, offset)
 	s.respond(w, http.StatusOK, list, err)
 }
 
@@ -141,6 +159,9 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			in.RecordedAt = t
+		case "prompt":
+			v, _ := io.ReadAll(io.LimitReader(part, 4*store.MaxPrompt))
+			in.Prompt = string(v)
 		case "duration":
 			v, _ := io.ReadAll(io.LimitReader(part, 100))
 			in.DurationSeconds, _ = strconv.ParseFloat(strings.TrimSpace(string(v)), 64)

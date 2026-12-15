@@ -180,6 +180,7 @@ function EntryForm({ entry }: { entry: Entry }) {
 
         {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
         <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
+        <Prompt text={entry.prompt} />
 
         {entry.status === 'failed' && (
           <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">
@@ -478,6 +479,7 @@ function SharedEntry({ entry }: { entry: Entry }) {
         </div>
         {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
         <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
+        <Prompt text={entry.prompt} />
         <p className="max-w-prose text-lg leading-relaxed whitespace-pre-wrap">{entry.text}</p>
       </div>
       <div className="space-y-5">
@@ -521,6 +523,18 @@ function SharedEntry({ entry }: { entry: Entry }) {
         )}
       </div>
     </article>
+  )
+}
+
+/** The question the author answered with the recording. */
+function Prompt({ text }: { text: string }) {
+  const { t } = useI18n()
+  if (!text) return null
+  return (
+    <p className="rounded-xl border-l-4 border-accent bg-accent-soft/50 px-4 py-2">
+      <span className="block text-sm font-medium text-muted">{t.entry.prompt}</span>
+      <span className="font-display text-lg">{text}</span>
+    </p>
   )
 }
 

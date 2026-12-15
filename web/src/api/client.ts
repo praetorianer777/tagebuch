@@ -174,6 +174,8 @@ export interface Entry {
   audioMime: string
   durationSeconds: number
   transcript: string
+  /** The question the author answered with this recording; empty otherwise. */
+  prompt: string
   title: string
   text: string
   mood: Mood | ''
@@ -406,6 +408,17 @@ export const api = {
   update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),
   confirm: (id: number) => request<Entry>('POST', `/api/entries/${id}/confirm`),
   process: (id: number) => request<Entry>('POST', `/api/entries/${id}/process`),
+  onThisDay: (date: Date, signal?: AbortSignal) =>
+    request<Entry[]>(
+      'GET',
+      `/api/entries/on-this-day?${new URLSearchParams({
+        day: `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+        year: String(date.getFullYear()),
+        offset: String(-date.getTimezoneOffset()),
+      })}`,
+      undefined,
+      signal,
+    ),
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,

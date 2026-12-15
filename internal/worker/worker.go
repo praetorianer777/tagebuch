@@ -120,7 +120,7 @@ func (w *Worker) Step(ctx context.Context) (bool, error) {
 		return true, w.Store.SaveTranscript(ctx, e.ID, text)
 	case store.StatusTranscribed:
 		start := time.Now()
-		res, err := w.Classifier.Classify(ctx, e.Text)
+		res, err := w.Classifier.Classify(ctx, classifierText(e))
 		if err != nil {
 			return true, w.fail(ctx, e, err)
 		}
@@ -175,4 +175,14 @@ func sameWords(a, b string) bool {
 		}), " ")
 	}
 	return words(a) == words(b)
+}
+
+// classifierText is the entry as the model sees it: an answer to one of the
+// app's questions ("What was your first day at school like?") is often a
+// memory only the question makes clear.
+func classifierText(e store.Entry) string {
+	if e.Prompt == "" {
+		return e.Text
+	}
+	return "(Answering the question: " + e.Prompt + ")\n" + e.Text
 }
