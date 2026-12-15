@@ -61,7 +61,7 @@ type Story struct {
 }
 
 // Recording is the metadata of the entry's audio file in GoTree's media
-// library, which carries the transcript as spoken.
+// library, which carries the entry's text as its transcript.
 type Recording struct {
 	Title       string `json:"title"`
 	Date        string `json:"date"`
@@ -200,7 +200,8 @@ func FromEntry(e store.Entry, m Mapping) (Story, error) {
 }
 
 // RecordingFromEntry builds the media metadata for the entry's audio. The
-// transcript is Whisper's, as spoken; the corrected text is the story.
+// transcript is the author's corrected text: Whisper's own misheard names
+// such as "Schürgen" for "Jürgen" have no use next to the recording itself.
 // The date is the recording day in loc (nil means UTC), also for a memory,
 // whose story is dated by the period it tells of.
 func RecordingFromEntry(e store.Entry, s Story, loc *time.Location) Recording {
@@ -211,7 +212,7 @@ func RecordingFromEntry(e store.Entry, s Story, loc *time.Location) Recording {
 	return Recording{
 		Title:      s.Title,
 		Date:       date,
-		Transcript: strings.TrimSpace(e.Transcript),
+		Transcript: s.Text,
 	}
 }
 

@@ -119,7 +119,7 @@ for mentions the entry no longer has are ignored):
    GoTree keeps a file once per content, so sending again returns the same medium. 413 → the story stays without
    the recording (`too_large`); a missing file here → `missing`. If an earlier send got the recording over, it is
    still linked to the story: then it stays `sent`, keeps its medium id and gets the current metadata.
-5. `PUT /api/media/{id}` with title, recording day and Whisper's transcript (`gotree.RecordingFromEntry`).
+5. `PUT /api/media/{id}` with title, recording day and the entry's corrected text as transcript (`gotree.RecordingFromEntry`).
 6. `GET` the story again and store its `updatedAt`, since linking the recording may change it. This also happens
    when the recording step failed. Until a read-back succeeds the stored `updatedAt` is empty (unverified), and an
    unverified state never counts as “changed in GoTree”; the next send that can read it back verifies it again.

@@ -9,6 +9,8 @@
   could put a surname where the person's name belongs.
 - Suggested titles come in the language of the entry: German entries no longer get English titles from smaller
   models.
+- The recording sent to GoTree carries your corrected text as its transcript instead of what transcription first
+  heard, so misheard names no longer turn up there. Sending an entry again updates it.
 
 ## [0.8.0] - 2026-12-15
 
