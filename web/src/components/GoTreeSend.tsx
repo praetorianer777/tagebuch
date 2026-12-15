@@ -41,7 +41,7 @@ export function GoTreeSend({ entry, dirty }: { entry: Entry; dirty: boolean }) {
       {!me.data.person ? (
         <p className={hint}>
           {t.gotree.needsPerson}{' '}
-          <Link to="/account" className={`${textButton} text-accent`}>
+          <Link to="/account?tab=people" className={`${textButton} text-accent`}>
             {t.gotree.choose}
           </Link>
         </p>

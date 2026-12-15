@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
+### Changed
+
+- The settings page is split into tabs: “Me” (language, app, reminder, password), “People” (known people and who
+  you are in GoTree), “Data” (backup) and, for admins, “Admin” (accounts, services, model accuracy).
+- Each service under Admin → Services is a collapsed row showing the address it uses, and has its own Save button
+  next to its connection test.
+
 ### Fixed
 
 - A GoTree token with chosen permissions, such as GoTree's companion app preset, is no longer reported as

@@ -70,17 +70,17 @@ export const en = {
     group_mention_empty: 'A group needs the mention it stands for.',
     unknown_group: (p: ErrorParams) => `The group “${p.key}” is not remembered (any more).`,
     upstream: 'A service the app needs failed.',
-    gotree_off: 'GoTree is not set up. An admin can do that under ⚙ → Services.',
-    gotree_no_person: 'Choose who you are in GoTree first (⚙ → GoTree).',
-    gotree_person_gone: 'The person you chose as yourself is no longer in GoTree. Choose again under ⚙ → GoTree.',
+    gotree_off: 'GoTree is not set up. An admin can do that under ⚙ → Admin → Services.',
+    gotree_no_person: 'Choose who you are in GoTree first (⚙ → People).',
+    gotree_person_gone: 'The person you chose as yourself is no longer in GoTree. Choose again under ⚙ → People.',
     gotree_not_eligible: 'Only confirmed family entries go to GoTree.',
     gotree_changed_there: 'The story was changed in GoTree since you sent it. Confirm that you want to overwrite it.',
     gotree_unknown_person: 'There is no such person in GoTree.',
     gotree_unreachable: (p: ErrorParams) => `GoTree cannot be reached (${p.detail}).`,
-    gotree_bad_token: 'GoTree does not accept the token. An admin can enter a new one under ⚙ → Services.',
+    gotree_bad_token: 'GoTree does not accept the token. An admin can enter a new one under ⚙ → Admin → Services.',
     gotree_read_only: 'The GoTree token may only read. It needs the access “edit”.',
     gotree_missing_scopes: (p: ErrorParams) =>
-      `The GoTree token lacks permissions: ${p.scopes}. Create a token with the preset “edit”, or with the permissions from the hint under ⚙ → Services → GoTree.`,
+      `The GoTree token lacks permissions: ${p.scopes}. Create a token with the preset “edit”, or with the permissions from the hint under ⚙ → Admin → Services → GoTree.`,
     gotree_rejected: (p: ErrorParams) => `GoTree did not accept the story: ${p.detail}`,
     gotree_failed: (p: ErrorParams) => `GoTree failed: ${p.detail}`,
     gotree_too_old: (p: ErrorParams) =>
@@ -301,6 +301,8 @@ export const en = {
   },
   account: {
     signedInAs: (u: string) => `Signed in as ${u}`,
+    tabsLabel: 'Settings',
+    tabs: { me: 'Me', people: 'People', data: 'Data', admin: 'Admin' },
     admin: 'Admin',
     logout: 'Log out',
     changePassword: 'Change password',
@@ -360,7 +362,7 @@ export const en = {
     send: 'Send to GoTree',
     sendAgain: 'Send to GoTree again',
     choose: 'Choose now',
-    needsPerson: 'To send this entry to GoTree, first choose who you are there under ⚙ → GoTree.',
+    needsPerson: 'To send this entry to GoTree, first choose who you are there under ⚙ → People.',
     sentAt: (date: string) => `Sent to GoTree on ${date}.`,
     changedHere: 'You changed the entry since. Send it again to update the story.',
     audio: {
@@ -455,6 +457,7 @@ export const en = {
     gotreeOk: (version: string, persons: number) =>
       `GoTree ${version} answers, ${plural(persons, '1 person', '# people')} in the tree, the token may edit.`,
     empty: 'not set',
+    off: 'not set up',
     secretSet: '•••••• (set – type to replace)',
     secretUnset: 'not set',
     reset: (defaultSet: boolean): string => (defaultSet ? 'Use the key from the environment' : 'Remove key'),

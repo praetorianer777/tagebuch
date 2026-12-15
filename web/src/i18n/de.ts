@@ -70,19 +70,19 @@ export const de: Messages = {
     group_mention_empty: 'Eine Gruppe braucht die Erwähnung, für die sie steht.',
     unknown_group: (p) => `Die Gruppe „${p.key}“ ist nicht (mehr) gemerkt.`,
     upstream: 'Ein Dienst, den die App braucht, ist ausgefallen.',
-    gotree_off: 'GoTree ist nicht eingerichtet. Ein Admin kann das unter ⚙ → Dienste tun.',
-    gotree_no_person: 'Wähle zuerst, wer du in GoTree bist (⚙ → GoTree).',
+    gotree_off: 'GoTree ist nicht eingerichtet. Ein Admin kann das unter ⚙ → Admin → Dienste tun.',
+    gotree_no_person: 'Wähle zuerst, wer du in GoTree bist (⚙ → Personen).',
     gotree_person_gone:
-      'Die Person, die du als dich gewählt hast, gibt es in GoTree nicht mehr. Wähle unter ⚙ → GoTree neu.',
+      'Die Person, die du als dich gewählt hast, gibt es in GoTree nicht mehr. Wähle unter ⚙ → Personen neu.',
     gotree_not_eligible: 'Nur bestätigte Familieneinträge gehen an GoTree.',
     gotree_changed_there:
       'Die Geschichte wurde in GoTree geändert, seit du sie gesendet hast. Bestätige, dass du sie überschreiben willst.',
     gotree_unknown_person: 'Diese Person gibt es in GoTree nicht.',
     gotree_unreachable: (p) => `GoTree ist nicht erreichbar (${p.detail}).`,
-    gotree_bad_token: 'GoTree nimmt das Token nicht an. Ein Admin kann unter ⚙ → Dienste ein neues eintragen.',
+    gotree_bad_token: 'GoTree nimmt das Token nicht an. Ein Admin kann unter ⚙ → Admin → Dienste ein neues eintragen.',
     gotree_read_only: 'Das GoTree-Token darf nur lesen. Es braucht den Zugriff „Bearbeiten“ (edit).',
     gotree_missing_scopes: (p) =>
-      `Dem GoTree-Token fehlen Rechte: ${p.scopes}. Lege ein Token mit der Vorlage „Bearbeiten“ an oder mit den Rechten aus dem Hinweis unter ⚙ → Dienste → GoTree.`,
+      `Dem GoTree-Token fehlen Rechte: ${p.scopes}. Lege ein Token mit der Vorlage „Bearbeiten“ an oder mit den Rechten aus dem Hinweis unter ⚙ → Admin → Dienste → GoTree.`,
     gotree_rejected: (p) => `GoTree hat die Geschichte nicht angenommen: ${p.detail}`,
     gotree_failed: (p) => `GoTree ist fehlgeschlagen: ${p.detail}`,
     gotree_too_old: (p) =>
@@ -306,6 +306,8 @@ export const de: Messages = {
   },
   account: {
     signedInAs: (u) => `Angemeldet als ${u}`,
+    tabsLabel: 'Einstellungen',
+    tabs: { me: 'Ich', people: 'Personen', data: 'Daten', admin: 'Admin' },
     admin: 'Admin',
     logout: 'Abmelden',
     changePassword: 'Passwort ändern',
@@ -364,7 +366,7 @@ export const de: Messages = {
     send: 'An GoTree senden',
     sendAgain: 'Erneut an GoTree senden',
     choose: 'Jetzt wählen',
-    needsPerson: 'Um diesen Eintrag an GoTree zu senden, wähle zuerst unter ⚙ → GoTree, wer du dort bist.',
+    needsPerson: 'Um diesen Eintrag an GoTree zu senden, wähle zuerst unter ⚙ → Personen, wer du dort bist.',
     sentAt: (date) => `Am ${date} an GoTree gesendet.`,
     changedHere: 'Du hast den Eintrag seitdem geändert. Sende ihn erneut, um die Geschichte zu aktualisieren.',
     audio: {
@@ -456,6 +458,7 @@ export const de: Messages = {
     gotreeOk: (version, persons) =>
       `GoTree ${version} antwortet, ${plural(persons, '1 Person', '# Personen')} im Stammbaum, das Token darf bearbeiten.`,
     empty: 'nicht gesetzt',
+    off: 'nicht eingerichtet',
     secretSet: '•••••• (gesetzt – zum Ersetzen eintippen)',
     secretUnset: 'nicht gesetzt',
     reset: (defaultSet) => (defaultSet ? 'Schlüssel aus der Umgebung verwenden' : 'Schlüssel entfernen'),

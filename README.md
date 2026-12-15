@@ -151,7 +151,7 @@ not in Safari itself. The server creates its push key pair (VAPID) on the first 
 `tagebuch.db`; if the database is replaced by one without it, every device has to turn the reminder on again.
 
 **Your own services instead of the bundled ones:** set the address in `.env` and remove the service from
-`COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Services) and
+`COMPOSE_PROFILES`. Admins can also override address, model, language and keys in the app (⚙ → Admin → Services) and
 test the connection there; those settings win over `.env`, an empty field goes back to the `.env` value.
 API keys are never shown again once saved. With Ollama, the page also shows whether the model is on the server and
 can download it there, so `ollama pull` is not needed.
@@ -216,11 +216,11 @@ With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `lat
 
    GoTree's preset “Companion app: stories and recordings” lacks `tree:read` and private. A read token is not
    enough.
-3. In Tagebuch, an admin enters GoTree's address and the token under ⚙ → Services → GoTree (or sets
+3. In Tagebuch, an admin enters GoTree's address and the token under ⚙ → Admin → Services → GoTree (or sets
    `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`) and presses “Test connection”: it reports an unreachable
    server, a wrong or read-only token, the permissions a token lacks and a GoTree that is too old. The check
    changes nothing in GoTree. The token is never shown again or logged.
-4. Each account picks who it is in the tree under ⚙ → GoTree. That person becomes the stories' author, and
+4. Each account picks who it is in the tree under ⚙ → People. That person becomes the stories' author, and
    relations in the entries (“Oma”) are taken from them.
 5. On a confirmed family entry, “Send to GoTree” shows the story and, for each person in the entry, the people in
    the tree who fit; pick or leave out, then send. Sending again replaces the story. The diary filter “Not yet in
