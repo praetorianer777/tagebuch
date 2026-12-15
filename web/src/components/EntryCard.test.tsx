@@ -111,4 +111,12 @@ describe('EntryCard', () => {
     })
     expect(screen.getByText(/no speech/)).toBeInTheDocument()
   })
+
+  it('marks the matched words of a search', () => {
+    render(<EntryCard entry={{ ...base, status: 'confirmed', snippet: '…heute war \uE000Gretas\uE001 Einschulung' }} />, {
+      wrapper,
+    })
+    expect(screen.getByText('Gretas', { selector: 'mark' })).toBeInTheDocument()
+    expect(screen.queryByText('Heute war Gretas Einschulung.')).toBeNull()
+  })
 })

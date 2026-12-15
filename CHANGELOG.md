@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Full-text search: every word you type has to occur, as the start of a word, in the text, title, people or places,
+  regardless of case and accents (“jurgen” finds “Jürgen”). The results show the passage around the matched words
+  with them highlighted.
+
 ### Fixed
 
 - The fields of a person in an entry are labelled with what belongs in them: the mention as said in the text, the

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/praetorianer777/tagebuch/internal/category"
 	"github.com/praetorianer777/tagebuch/internal/kin"
@@ -86,6 +87,10 @@ type Entry struct {
 	// GoTree is set once the entry was sent to GoTree. Only its owner may
 	// see it; the API drops it for everyone else.
 	GoTree *GoTreeSent `json:"gotree,omitempty"`
+	// Snippet is, in search results, the text around the matched words,
+	// each between MarkStart and MarkEnd; empty when only the title,
+	// persons or places matched.
+	Snippet string `json:"snippet,omitempty"`
 }
 
 // VisibleTo reports whether a user may read the entry: its owner always,
@@ -387,12 +392,9 @@ func (f Filter) where() (string, []any, error) {
 		where = append(where, `e.family = ?`)
 		args = append(args, *f.Family)
 	}
-	if q := strings.TrimSpace(f.Query); q != "" {
-		where = append(where, `(e.text LIKE ? ESCAPE '\' OR e.title LIKE ? ESCAPE '\' OR e.id IN
-			(SELECT entry_id FROM entry_persons WHERE mention LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\')
-			OR e.id IN (SELECT entry_id FROM entry_places WHERE name LIKE ? ESCAPE '\'))`)
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
-		args = append(args, like, like, like, like, like)
+	if m := matchQuery(f.Query); m != "" {
+		where = append(where, `e.id IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH ?)`)
+		args = append(args, m)
 	}
 	if p := strings.TrimSpace(f.Person); p != "" {
 		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE lower(name) = lower(?)
@@ -438,8 +440,12 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
-	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+where+
+	list, err := s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+where+
 		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	return list, s.fillSnippets(ctx, list, f.Query)
 }
 
 // ConfirmedEntries returns the confirmed entries of all accounts, private
@@ -467,6 +473,58 @@ func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]
 	}
 	cond, args := idsCond(list)
 	return list, s.fillDetails(ctx, list, cond, args...)
+}
+
+// matchQuery turns what someone typed into an FTS5 query: every word has to
+// occur, as the start of a word, so "mar umgez" finds "Marie ist
+// umgezogen". Quoting each word keeps FTS5 syntax such as AND, NEAR or
+// column filters out of the user's hands.
+func matchQuery(q string) string {
+	words := strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	terms := make([]string, 0, len(words))
+	for _, w := range words {
+		terms = append(terms, `"`+w+`"*`)
+	}
+	return strings.Join(terms, " ")
+}
+
+// Marks around the matched words in a Snippet; private use characters
+// cannot occur in spoken text.
+const (
+	MarkStart = "\uE000"
+	MarkEnd   = "\uE001"
+)
+
+// fillSnippets sets the Snippet of entries that a search found: the part
+// of the text around the matched words.
+func (s *Store) fillSnippets(ctx context.Context, list []Entry, query string) error {
+	m := matchQuery(query)
+	if m == "" || len(list) == 0 {
+		return nil
+	}
+	cond, args := idsCond(list)
+	rows, err := s.db.QueryContext(ctx, `SELECT rowid, snippet(entries_fts, 1, ?, ?, '…', 16) FROM entries_fts
+		WHERE entries_fts MATCH ? AND `+strings.Replace(cond, "entry_id", "rowid", 1),
+		append([]any{MarkStart, MarkEnd, m}, args...)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byID := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var snip string
+		if err := rows.Scan(&id, &snip); err != nil {
+			return err
+		}
+		byID[id] = snip
+	}
+	for i := range list {
+		if sn := byID[list[i].ID]; strings.Contains(sn, MarkStart) {
+			list[i].Snippet = sn
+		}
+	}
+	return rows.Err()
 }
 
 // AllEntries returns every entry of the user, oldest recording first,

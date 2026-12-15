@@ -196,6 +196,8 @@ export interface Entry {
   suggestedPersons: Person[] | null
   /** Set once the owner sent the entry to GoTree; never sent for other people's entries. */
   gotree?: GoTreeState
+  /** In search results: the text around the matched words, each between U+E000 and U+E001. */
+  snippet?: string
 }
 
 /** The recording of an entry in GoTree: sent, pending (story sent, recording still to go), too_large or missing. */
