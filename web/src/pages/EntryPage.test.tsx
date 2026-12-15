@@ -14,6 +14,7 @@ const memory: Entry = {
   author: 'Oma Hilde',
   shared: false,
   recordedAt: '2026-12-11T12:42:05Z',
+  spokenAt: '2026-12-11T12:42:05Z',
   createdAt: '2026-12-11T12:42:10Z',
   updatedAt: '2026-12-11T12:43:00Z',
   status: 'review',
@@ -101,6 +102,25 @@ describe('EntryPage', () => {
     )
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('moves a diary entry to the day the text names', async () => {
+    current = {
+      ...memory,
+      kind: 'diary',
+      period: '',
+      text: 'Gestern war Jürgen zu Besuch.',
+      recordedAt: '2026-12-15T08:00:00Z',
+      spokenAt: '2026-12-15T08:00:00Z',
+    }
+    renderEntry(current)
+    expect(await screen.findByText(/The text says “Gestern”: Monday,? (14 December|December 14)\?/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Use this date' }))
+    expect(screen.queryByText(/The text says/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(new Date(sent[0]?.recordedAt ?? '').getDate()).toBe(14)
+    expect(await screen.findByText(/^Recorded /)).toBeInTheDocument()
+  })
 
   it('edits kind, period, places and topics', async () => {
     current = memory

@@ -194,7 +194,10 @@ export interface Entry {
   userId: number
   author: string
   shared: boolean
+  /** The day and time the entry is about; the author can move it. */
   recordedAt: string
+  /** When it was recorded; never changes. */
+  spokenAt: string
   createdAt: string
   updatedAt: string
   status: Status
@@ -301,6 +304,8 @@ export interface GoTreeResult {
 }
 
 export interface EntryInput {
+  /** RFC 3339; moves the entry to another day. Left out, the date stays. */
+  recordedAt?: string
   title: string
   text: string
   mood: Mood | ''

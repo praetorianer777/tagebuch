@@ -13,6 +13,7 @@ const entry = (id: number, status: Entry['status']): Entry => ({
   author: 'Anna',
   shared: false,
   recordedAt: '2026-12-11T12:42:05Z',
+  spokenAt: '2026-12-11T12:42:05Z',
   createdAt: '2026-12-11T12:42:10Z',
   updatedAt: '2026-12-11T12:43:00Z',
   status,
