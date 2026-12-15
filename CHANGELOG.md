@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
 ### Added
 
 - The date of an entry can be changed afterwards (“Change date” under the title), for when you tell about it a day
