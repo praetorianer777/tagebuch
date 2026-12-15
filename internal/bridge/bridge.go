@@ -75,6 +75,8 @@ func upstream(err error) error {
 		return store.NewError(store.ErrUpstream, "gotree_unreachable", "GoTree cannot be reached: "+detail, params)
 	case errors.Is(err, gotree.ErrUnauthorized):
 		return store.NewError(store.ErrUpstream, "gotree_bad_token", "GoTree does not accept the token", nil)
+	case errors.Is(err, gotree.ErrForbidden) && se != nil && len(se.MissingScopes) > 0:
+		return missingScopes(se.MissingScopes)
 	case errors.Is(err, gotree.ErrForbidden):
 		return store.NewError(store.ErrUpstream, "gotree_read_only",
 			"the GoTree token may only read; it needs the role edit", nil)
@@ -85,6 +87,12 @@ func upstream(err error) error {
 		params["status"] = se.Status
 	}
 	return store.NewError(store.ErrUpstream, "gotree_failed", "GoTree failed: "+detail, params)
+}
+
+func missingScopes(scopes []string) error {
+	list := strings.Join(scopes, ", ")
+	return store.NewError(store.ErrUpstream, "gotree_missing_scopes", "the GoTree token lacks "+list,
+		map[string]any{"scopes": list})
 }
 
 // conn returns a client for the GoTree currently set, or errOff.
@@ -149,12 +157,12 @@ func (b *Bridge) test(ctx context.Context) services.TestResult {
 	if err != nil {
 		return fail(err)
 	}
-	canEdit, err := c.CanEdit(ctx)
+	missing, err := c.MissingScopes(ctx)
 	if err != nil {
 		return fail(err)
 	}
-	if !canEdit {
-		return fail(gotree.ErrForbidden)
+	if len(missing) > 0 {
+		return fail(missingScopes(missing))
 	}
 	return services.TestResult{OK: true, Code: "gotree_ok",
 		Detail: fmt.Sprintf("GoTree %s, %d people, token may edit", health.Version, persons),

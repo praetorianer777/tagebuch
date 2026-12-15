@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -94,8 +95,9 @@ func redact(err error) error {
 
 func statusError(res *http.Response) error {
 	var body struct {
-		Error  string            `json:"error"`
-		Fields map[string]string `json:"fields"`
+		Error         string            `json:"error"`
+		Fields        map[string]string `json:"fields"`
+		MissingScopes []string          `json:"missingScopes"`
 	}
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	msg := http.StatusText(res.StatusCode)
@@ -105,7 +107,7 @@ func statusError(res *http.Response) error {
 			msg += fmt.Sprintf("; %s: %s", f, m)
 		}
 	}
-	e := &StatusError{Status: res.StatusCode, Message: msg}
+	e := &StatusError{Status: res.StatusCode, Message: msg, MissingScopes: body.MissingScopes}
 	switch res.StatusCode {
 	case http.StatusNotFound:
 		e.kind = ErrNotFound
@@ -168,23 +170,49 @@ func (h *HTTP) CountPersons(ctx context.Context) (int, error) {
 	return out.Total, err
 }
 
-// CanEdit checks whether the token may write without changing anything:
-// GoTree refuses writes of a read token before it looks at the request,
-// and medium 0 does not exist, so an edit token gets a 4xx other than 403.
-func (h *HTTP) CanEdit(ctx context.Context) (bool, error) {
-	_, err := h.sendJSON(ctx, http.MethodPut, "/media/0", map[string]any{}, nil)
-	var se *StatusError
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, ErrForbidden):
-		return false, nil
-	case errors.Is(err, ErrUnauthorized):
-		return false, err
-	case errors.As(err, &se) && se.Status < 500 && se.Status != http.StatusTooManyRequests:
-		return true, nil
+// MissingScopes checks without changing anything what the token lacks
+// for the bridge, by GoTree's scope names. Each probe asks for id 0, which
+// never exists, and GoTree checks a token's scopes before it looks for the
+// record: a token with the scopes gets a 4xx other than 403, one without
+// gets 403 with the missing scopes. A plain 403 comes from a GoTree before
+// 0.4 refusing a read token's write, or from a user who may not edit the
+// tree; that is returned as an error wrapping ErrForbidden.
+func (h *HTTP) MissingScopes(ctx context.Context) ([]string, error) {
+	probes := []struct {
+		method, path string
+		q            url.Values
+	}{
+		{http.MethodGet, "/persons", url.Values{"limit": {"1"}}},
+		{http.MethodGet, "/tree/0", nil},
+		{http.MethodGet, "/relationship", url.Values{"a": {"0"}, "b": {"0"}}},
+		{http.MethodPut, "/stories/0", nil},
+		{http.MethodPut, "/media/0", nil},
 	}
-	return false, err
+	var missing []string
+	for _, p := range probes {
+		var body io.Reader
+		contentType := ""
+		if p.method != http.MethodGet {
+			body, contentType = strings.NewReader("{}"), "application/json"
+		}
+		_, err := h.do(ctx, p.method, p.path, p.q, body, contentType, true, nil)
+		var se *StatusError
+		switch {
+		case err == nil:
+		case errors.As(err, &se) && se.Status == http.StatusForbidden && len(se.MissingScopes) > 0:
+			for _, sc := range se.MissingScopes {
+				if !slices.Contains(missing, sc) {
+					missing = append(missing, sc)
+				}
+			}
+		case errors.Is(err, ErrForbidden), errors.Is(err, ErrUnauthorized):
+			return nil, err
+		case errors.As(err, &se) && se.Status < 500 && se.Status != http.StatusTooManyRequests:
+		default:
+			return nil, err
+		}
+	}
+	return missing, nil
 }
 
 // SearchPersons implements Client.

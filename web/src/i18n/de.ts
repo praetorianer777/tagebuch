@@ -81,6 +81,8 @@ export const de: Messages = {
     gotree_unreachable: (p) => `GoTree ist nicht erreichbar (${p.detail}).`,
     gotree_bad_token: 'GoTree nimmt das Token nicht an. Ein Admin kann unter ⚙ → Dienste ein neues eintragen.',
     gotree_read_only: 'Das GoTree-Token darf nur lesen. Es braucht den Zugriff „Bearbeiten“ (edit).',
+    gotree_missing_scopes: (p) =>
+      `Dem GoTree-Token fehlen Rechte: ${p.scopes}. Lege ein Token mit der Vorlage „Bearbeiten“ an oder mit den Rechten aus dem Hinweis unter ⚙ → Dienste → GoTree.`,
     gotree_rejected: (p) => `GoTree hat die Geschichte nicht angenommen: ${p.detail}`,
     gotree_failed: (p) => `GoTree ist fehlgeschlagen: ${p.detail}`,
     gotree_too_old: (p) =>
@@ -450,7 +452,7 @@ export const de: Messages = {
       gotreeToken: 'API-Token',
     },
     gotreeHint:
-      'Familieneinträge lassen sich als Geschichten an GoTree senden. Lege dafür in GoTree unter Einstellungen → API-Tokens ein Token mit Zugriff „Bearbeiten“ (edit) an. GoTree braucht eine Version nach 0.1.0.',
+      'Familieneinträge lassen sich als Geschichten an GoTree senden. Lege dafür in GoTree unter Einstellungen → API-Tokens ein Token an: Vorlage „Bearbeiten“, oder eigene Rechte mit Geschichten und Medien schreiben, Personen und Stammbaum lesen, privat und nur eigene Inhalte. GoTree braucht eine Version nach 0.1.0.',
     gotreeOk: (version, persons) =>
       `GoTree ${version} antwortet, ${plural(persons, '1 Person', '# Personen')} im Stammbaum, das Token darf bearbeiten.`,
     empty: 'nicht gesetzt',

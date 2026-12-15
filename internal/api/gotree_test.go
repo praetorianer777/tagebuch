@@ -69,6 +69,15 @@ func TestGoTreeSettings(t *testing.T) {
 	}
 	admin.setGoTree(fake.URL, gotreetest.ReadToken)
 	test("gotree_read_only")
+	admin.setGoTree(fake.URL, gotreetest.ScopedToken)
+	fake.Do(func(f *gotreetest.Server) { f.Scopes = gotreetest.Companion })
+	if res := test("gotree_missing_scopes"); res.Params["scopes"] != "tree:read, private" {
+		t.Fatalf("companion preset: %+v", res)
+	}
+	fake.Do(func(f *gotreetest.Server) {
+		f.Scopes = append(slices.Clone(gotreetest.Companion), "tree:read", "private")
+	})
+	test("gotree_ok")
 	admin.setGoTree(fake.URL, "gotree_wrong")
 	test("gotree_bad_token")
 	admin.setGoTree("http://127.0.0.1:1", gotreetest.EditToken)
@@ -407,6 +416,9 @@ func TestGoTreeFailures(t *testing.T) {
 
 	admin.setGoTree(fake.URL, gotreetest.ReadToken)
 	o.fail("POST", path+"/gotree", send, http.StatusBadGateway, "gotree_read_only")
+	admin.setGoTree(fake.URL, gotreetest.ScopedToken)
+	fake.Do(func(f *gotreetest.Server) { f.Scopes = gotreetest.Companion })
+	o.fail("GET", path+"/gotree", nil, http.StatusBadGateway, "gotree_missing_scopes")
 	admin.setGoTree(fake.URL, "gotree_wrong")
 	o.fail("GET", path+"/gotree", nil, http.StatusBadGateway, "gotree_bad_token")
 	admin.setGoTree("http://127.0.0.1:1", gotreetest.EditToken)

@@ -24,7 +24,14 @@ import (
 const (
 	EditToken = "gotree_edit"
 	ReadToken = "gotree_read"
+	// ScopedToken has only the scopes in Server.Scopes and answers like
+	// GoTree 0.4: a 403 names the missing scopes.
+	ScopedToken = "gotree_scoped"
 )
+
+// Companion is the scopes of GoTree's preset "Companion app: stories and
+// recordings".
+var Companion = []string{"stories:write", "media:write", "persons:read"}
 
 // Story is a story as the fake keeps it.
 type Story struct {
@@ -56,6 +63,8 @@ type Server struct {
 	Old bool
 	// UploadLimit is the largest file accepted; 0 means no limit.
 	UploadLimit int
+	// Scopes is what ScopedToken may do; "private" is the private flag.
+	Scopes []string
 	// FailUploads makes uploads answer 500.
 	FailUploads bool
 	// FailMediaUpdates makes PUT /api/media/{id} answer 500.
@@ -95,14 +104,17 @@ func New(t *testing.T) *Server {
 		}
 		s.json(w, http.StatusOK, map[string]any{"openapi": "3.1.0", "paths": paths})
 	})
-	mux.HandleFunc("GET /api/persons", s.authed(s.searchPersons))
-	mux.HandleFunc("GET /api/persons/{id}", s.authed(s.person))
-	mux.HandleFunc("GET /api/tree/{id}", s.authed(s.tree))
-	mux.HandleFunc("GET /api/relationship", s.authed(s.relationship))
-	mux.HandleFunc("GET /api/stories/by-external/{ext}", s.authed(s.getStory))
-	mux.HandleFunc("PUT /api/stories/by-external/{ext}", s.authed(s.putStory))
-	mux.HandleFunc("POST /api/media", s.authed(s.upload))
-	mux.HandleFunc("PUT /api/media/{id}", s.authed(s.updateMedium))
+	mux.HandleFunc("GET /api/persons", s.authed(s.searchPersons, "persons:read"))
+	mux.HandleFunc("GET /api/persons/{id}", s.authed(s.person, "persons:read"))
+	mux.HandleFunc("GET /api/tree/{id}", s.authed(s.tree, "tree:read"))
+	mux.HandleFunc("GET /api/relationship", s.authed(s.relationship, "tree:read", "private"))
+	mux.HandleFunc("GET /api/stories/by-external/{ext}", s.authed(s.getStory, "stories:read"))
+	mux.HandleFunc("PUT /api/stories/by-external/{ext}", s.authed(s.putStory, "stories:write"))
+	mux.HandleFunc("PUT /api/stories/{id}", s.authed(func(w http.ResponseWriter, _ *http.Request) {
+		s.fail(w, http.StatusNotFound, "not found")
+	}, "stories:write"))
+	mux.HandleFunc("POST /api/media", s.authed(s.upload, "media:write"))
+	mux.HandleFunc("PUT /api/media/{id}", s.authed(s.updateMedium, "media:write"))
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -158,10 +170,10 @@ func (s *Server) fail(w http.ResponseWriter, status int, msg string) {
 	s.json(w, status, map[string]string{"error": msg})
 }
 
-func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
+func (s *Server) authed(h http.HandlerFunc, scopes ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || (token != EditToken && token != ReadToken) {
+		if !ok || (token != EditToken && token != ReadToken && token != ScopedToken) {
 			s.fail(w, http.StatusUnauthorized, "invalid, expired or revoked API token")
 			return
 		}
@@ -171,6 +183,20 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if token == ScopedToken {
+			var missing []string
+			for _, sc := range scopes {
+				area, _, _ := strings.Cut(sc, ":")
+				if !slices.Contains(s.Scopes, sc) && !slices.Contains(s.Scopes, area+":write") {
+					missing = append(missing, sc)
+				}
+			}
+			if len(missing) > 0 {
+				s.json(w, http.StatusForbidden, map[string]any{
+					"error": "this API token lacks " + strings.Join(missing, ", "), "missingScopes": missing})
+				return
+			}
+		}
 		s.Requests = append(s.Requests, r.Method+" "+r.URL.Path)
 		h(w, r)
 	}
