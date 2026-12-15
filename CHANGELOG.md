@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
 ### Changed
 
 - The settings page is split into tabs: “Me” (language, app, reminder, password), “People” (known people and who
