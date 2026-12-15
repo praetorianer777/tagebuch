@@ -197,6 +197,51 @@ func remember(ctx context.Context, tx *sql.Tx, userID int64, persons []Person, s
 	return nil
 }
 
+// correctMemory carries corrections of a confirmed entry's persons into
+// the memory: a person whose name or relation changed is stored with the
+// new values under its mention and new name, without counting as another
+// confirmation. A row under the old name that only this entry taught
+// (count 1) and that still holds the old name is dropped.
+func correctMemory(ctx context.Context, tx *sql.Tx, userID int64, before, after []Person, now string) error {
+	old := map[string]Person{}
+	for _, p := range before {
+		if p.Group == "" {
+			old[MemoryKey(p.Mention)] = p
+		}
+	}
+	for _, p := range after {
+		if p.Group != "" || p.Relation == kin.Unknown || !kin.Valid(p.Relation) {
+			continue
+		}
+		o, ok := old[MemoryKey(p.Mention)]
+		if !ok || o.Name == p.Name && o.Relation == p.Relation {
+			continue
+		}
+		if oldKey := MemoryKey(o.Name); oldKey != "" && oldKey != MemoryKey(p.Name) &&
+			oldKey != MemoryKey(p.Mention) {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM person_memory
+				WHERE user_id = ? AND key = ? AND count = 1 AND name = ?`, userID, oldKey, o.Name); err != nil {
+				return err
+			}
+		}
+		for _, key := range []string{MemoryKey(p.Mention), MemoryKey(p.Name)} {
+			if key == "" {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO person_memory (user_id, key, name, relation, count, updated_at)
+				VALUES (?, ?, ?, ?, 1, ?)
+				ON CONFLICT (user_id, key) DO UPDATE SET
+					name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE name END,
+					relation = excluded.relation, updated_at = excluded.updated_at`,
+				userID, key, p.Name, p.Relation, now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // applyMemory returns the persons with what the user confirmed about them
 // before: a remembered relation replaces the kinship word list's guess, and
 // a remembered name fills an empty one. The mention is looked up first,
