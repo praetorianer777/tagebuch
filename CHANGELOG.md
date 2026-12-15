@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The fields of a person in an entry are labelled with what belongs in them: the mention as said in the text, the
+  name of who it is, and the relation to you. The browser no longer offers to fill them with your own name, which
+  could put a surname where the person's name belongs.
+- Suggested titles come in the language of the entry: German entries no longer get English titles from smaller
+  models.
+- The recording sent to GoTree carries your corrected text as its transcript instead of what transcription first
+  heard, so misheard names no longer turn up there. Sending an entry again updates it.
+
 ## [0.8.0] - 2026-12-15
 
 ### Changed

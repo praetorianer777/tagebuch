@@ -266,31 +266,41 @@ function EntryForm({ entry }: { entry: Entry }) {
               }`}
             >
               <div className="grid gap-2 sm:grid-cols-3">
-                <input
-                  aria-label={t.entry.mention}
-                  className={field}
-                  value={p.mention}
-                  onChange={(e) => setPerson(i, { mention: e.target.value })}
-                />
-                <input
-                  aria-label={t.entry.name}
-                  placeholder={t.entry.name}
-                  className={field}
-                  value={p.name}
-                  onChange={(e) => setPerson(i, { name: e.target.value })}
-                />
-                <select
-                  aria-label={t.entry.relation}
-                  className={field}
-                  value={p.relation}
-                  onChange={(e) => setPerson(i, { relation: e.target.value })}
-                >
-                  {relations.map((r) => (
-                    <option key={r} value={r}>
-                      {t.relations[r]}
-                    </option>
-                  ))}
-                </select>
+                <label className="block">
+                  <FieldLabel text={t.entry.mention} hint={t.entry.mentionHint} />
+                  <input
+                    aria-label={t.entry.mention}
+                    autoComplete="off"
+                    className={field}
+                    value={p.mention}
+                    onChange={(e) => setPerson(i, { mention: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  <FieldLabel text={t.entry.name} hint={t.entry.nameHint} />
+                  <input
+                    aria-label={t.entry.name}
+                    autoComplete="off"
+                    className={field}
+                    value={p.name}
+                    onChange={(e) => setPerson(i, { name: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  <FieldLabel text={t.entry.relation} hint={t.entry.relationHint} />
+                  <select
+                    aria-label={t.entry.relation}
+                    className={field}
+                    value={p.relation}
+                    onChange={(e) => setPerson(i, { relation: e.target.value })}
+                  >
+                    {relations.map((r) => (
+                      <option key={r} value={r}>
+                        {t.relations[r]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 {confirmed && !dirty && personName(p) && (
                   <Link
                     to={personLink('mine', personName(p))}
@@ -709,5 +719,14 @@ function BackLink({ to }: { to: string }) {
       <Icon name="back" size={20} />
       {t.common.back}
     </Link>
+  )
+}
+
+/** A person field's visible label with what belongs in it; the input keeps the short label as its name. */
+function FieldLabel({ text, hint: what }: { text: string; hint: string }) {
+  return (
+    <span aria-hidden="true" className="mb-1 block text-xs">
+      <span className="font-medium">{text}</span> <span className="text-muted">· {what}</span>
+    </span>
   )
 }

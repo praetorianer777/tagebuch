@@ -158,6 +158,7 @@ function GroupEditor({ group, onDone }: { group: PersonGroup; onDone: () => void
             <input
               aria-label={t.entry.name}
               placeholder={t.entry.name}
+              autoComplete="off"
               className={field}
               value={m.name}
               onChange={(e) => set(i, { name: e.target.value })}

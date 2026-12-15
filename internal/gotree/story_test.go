@@ -190,7 +190,10 @@ func TestRecordingFromEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Recording{Title: s.Title, Date: s.Date, Transcript: e.Transcript}
+	want := Recording{Title: s.Title, Date: s.Date, Transcript: s.Text}
+	if s.Text == e.Transcript {
+		t.Fatal("fixture: the corrected text must differ from Whisper's transcript")
+	}
 	if got := RecordingFromEntry(e, s, nil); got != want {
 		t.Errorf("got %+v", got)
 	}
