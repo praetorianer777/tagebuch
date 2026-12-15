@@ -42,6 +42,13 @@ func TestPromptIsKept(t *testing.T) {
 	if created.Prompt != "Wie war dein erster Schultag?" {
 		t.Fatalf("prompt: %q", created.Prompt)
 	}
+	c.uploadAt("p-2", "2026-12-12T13:42:05+01:00", "Wie war dein erster Schultag?")
+	c.uploadAt("p-3", "2026-12-12T14:42:05+01:00", "")
+	var answered []store.AnsweredPrompt
+	c.call("GET", "/api/me/prompts", nil, http.StatusOK, &answered)
+	if len(answered) != 1 || answered[0].Prompt != "Wie war dein erster Schultag?" || answered[0].At == "" {
+		t.Fatalf("answered: %+v", answered)
+	}
 }
 
 func TestOnThisDay(t *testing.T) {

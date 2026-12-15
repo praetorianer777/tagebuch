@@ -70,6 +70,7 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/me/reminder", s.putReminder)
 			r.Delete("/me/reminder", s.deleteReminder)
 			r.Get("/me/people", s.knownPersons)
+			r.Get("/me/prompts", s.answeredPrompts)
 			r.Delete("/me/people/{key}", s.forgetPerson)
 			r.Get("/me/groups", s.knownGroups)
 			r.Put("/me/groups/{key}", s.updateGroup)
