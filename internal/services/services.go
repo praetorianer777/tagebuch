@@ -181,6 +181,15 @@ func (m *Manager) Classify(ctx context.Context, text string) (ai.Result, error) 
 	return c.Classify(ctx, text)
 }
 
+// Review writes a weekly review with the language model currently set.
+func (m *Manager) Review(ctx context.Context, entries []ai.DiaryEntry) (string, error) {
+	c, err := m.classifier(ctx)
+	if err != nil {
+		return "", err
+	}
+	return c.Review(ctx, entries)
+}
+
 // TestResult is what a connection test reports. Code and Params, when
 // set, let the app show Detail in its own language.
 type TestResult struct {

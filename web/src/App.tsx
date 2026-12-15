@@ -15,6 +15,7 @@ import { Account } from './pages/Account'
 import { EntryPage } from './pages/EntryPage'
 import { Journal } from './pages/Journal'
 import { Login } from './pages/Login'
+import { Insights } from './pages/Insights'
 import { People } from './pages/People'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
@@ -135,9 +136,9 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   const location = useLocation()
   const people = location.pathname === '/people'
   const familyPeople = people && new URLSearchParams(location.search).get('scope') === 'family'
-  const journalActive = people && !familyPeople
+  const journalActive = (people && !familyPeople) || location.pathname === '/insights'
   // Pages with a two-column layout use the width of a large screen.
-  const wide = location.pathname.startsWith('/entry/')
+  const wide = location.pathname.startsWith('/entry/') || location.pathname === '/insights'
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -159,7 +160,9 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
         </div>
       )}
       <header className="sticky top-0 z-10 border-b border-line bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-xl items-center justify-between gap-3 px-4">
+        <div
+          className={`mx-auto flex h-14 items-center justify-between gap-3 px-4 ${wide ? 'max-w-xl lg:max-w-6xl' : 'max-w-xl'}`}
+        >
           <span className="font-display text-xl font-semibold text-ink">Tagebuch</span>
           <Link
             to="/account"
@@ -187,6 +190,7 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
           <Route path="/journal" element={<Journal scope="mine" />} />
           <Route path="/family" element={<Journal scope="family" />} />
           <Route path="/people" element={<People />} />
+          <Route path="/insights" element={<Insights />} />
           <Route path="/entry/:id" element={<EntryPage />} />
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />

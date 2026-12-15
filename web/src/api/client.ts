@@ -52,6 +52,34 @@ export interface KnownPerson {
   updatedAt: string
 }
 
+export interface WeeklyReview {
+  /** The Monday the week starts on, YYYY-MM-DD. */
+  week: string
+  status: 'pending' | 'done' | 'failed'
+  text: string
+  entries: number
+  error: string
+  updatedAt: string
+}
+
+export interface Reviews {
+  reviews: WeeklyReview[]
+  /** The Monday of the current week on the server. */
+  thisWeek: string
+}
+
+export interface MoodCounts {
+  positive: number
+  negative: number
+  informative: number
+}
+
+export interface MoodStats {
+  days: (MoodCounts & { day: string })[]
+  topics: (MoodCounts & { key: string })[]
+  persons: (MoodCounts & { key: string })[]
+}
+
 export interface ChangeCount {
   from: string
   to: string
@@ -375,6 +403,15 @@ export const api = {
   saveReminder: (input: ReminderInput) => request<ReminderState>('PUT', '/api/me/reminder', input),
   deleteReminder: (endpoint: string) =>
     request<ReminderState>('DELETE', `/api/me/reminder?${new URLSearchParams({ endpoint })}`),
+  reviews: (signal?: AbortSignal) => request<Reviews>('GET', '/api/me/reviews', undefined, signal),
+  requestReview: (week: string) => request<WeeklyReview>('POST', `/api/me/reviews/${encodeURIComponent(week)}`),
+  moods: (from: string, to: string, signal?: AbortSignal) =>
+    request<MoodStats>(
+      'GET',
+      `/api/me/moods?${new URLSearchParams({ from, to, offset: String(-new Date().getTimezoneOffset()) })}`,
+      undefined,
+      signal,
+    ),
   knownPeople: (signal?: AbortSignal) => request<KnownPerson[]>('GET', '/api/me/people', undefined, signal),
   forgetPerson: (key: string) => request<{ deleted: boolean }>('DELETE', `/api/me/people/${encodeURIComponent(key)}`),
   knownGroups: (signal?: AbortSignal) => request<PersonGroup[]>('GET', '/api/me/groups', undefined, signal),

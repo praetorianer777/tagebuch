@@ -60,6 +60,25 @@ accounts, but shows only numbers and fixed values such as moods and relations �
 counts only entries classified after the model was first asked for it (people: from this version on). Also as
 JSON: `GET /api/stats/corrections?since=YYYY-MM-DD`.
 
+**Search.** The search field of the diary finds entries in which every typed word starts a word of the text,
+title, people or places, regardless of case and accents (“jurgen umgez” finds “Jürgen … umgezogen”). The results
+show the passage around the matches. It uses SQLite's FTS5 index, kept up to date by triggers.
+
+**Prompts and this day.** When nothing comes to mind, the recorder suggests a question to tell about: general ones
+and ones about the people you confirmed (“How did you meet Marie?”). An answered question is kept with the entry
+(`prompt`), shown on it, and handed to the model with the text. Below the recorder are your entries from the same
+calendar day in earlier years (`GET /api/entries/on-this-day?day=MM-DD&year=YYYY&offset=minutes`).
+
+**Review.** The diary's “Review” tab shows:
+- **Weekly review**: every Monday the language model sums up the week before, from your confirmed entries,
+  in a few sentences. The worker writes it when no recording is waiting. A review can be written again, and the
+  current week can be summed up so far. It is only for you.
+- **Mood over time**: the moods of your entries per week (3 months) or per month (12 months).
+- **Moods by topic and by person**: e.g. that work entries were mostly negative and the ones about Jürgen mostly
+  positive.
+
+API: `GET /api/me/reviews`, `POST /api/me/reviews/{monday}`, `GET /api/me/moods?from=YYYY-MM-DD&to=YYYY-MM-DD&offset=minutes`.
+
 **GoTree.** Confirmed family entries can be sent to [GoTree](https://github.com/praetorianer777/GoTree), the
 family tree app, as stories linked to the people they are about, with the recording and its transcript. Sending is
 manual, from the entry, and only its author can do it; see “Sending entries to GoTree” below and

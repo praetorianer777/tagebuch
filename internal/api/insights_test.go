@@ -76,3 +76,47 @@ func TestOnThisDay(t *testing.T) {
 		c.fail("GET", "/api/entries/on-this-day?"+q, nil, http.StatusBadRequest, "invalid_day")
 	}
 }
+
+func TestMoodsAndReviews(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	a := c.uploadAt("m-1", "2026-12-14T23:30:00+01:00", "")
+	c.confirmEntry(a.ID)
+	b := c.uploadAt("m-2", "2026-12-15T09:00:00+01:00", "")
+	c.confirmEntry(b.ID)
+
+	var st store.MoodStats
+	c.call("GET", "/api/me/moods?from=2026-12-01&to=2026-12-15&offset=60", nil, http.StatusOK, &st)
+	if len(st.Days) != 2 || st.Days[0].Day != "2026-12-14" || st.Days[0].Positive != 1 || st.Days[1].Day != "2026-12-15" {
+		t.Fatalf("days: %+v", st.Days)
+	}
+	if len(st.Topics) != 2 || st.Topics[0].Key != "family" || st.Topics[0].Positive != 2 {
+		t.Fatalf("topics: %+v", st.Topics)
+	}
+	if len(st.Persons) != 2 || st.Persons[0].Key != "Gertrud" || st.Persons[0].Positive != 2 {
+		t.Fatalf("persons: %+v", st.Persons)
+	}
+	c.call("GET", "/api/me/moods?from=2026-12-15&to=2026-12-15&offset=60", nil, http.StatusOK, &st)
+	if len(st.Days) != 1 {
+		t.Fatalf("one day: %+v", st.Days)
+	}
+	for _, q := range []string{"from=2026-12-15&to=2026-12-01&offset=0", "from=x&to=2026-12-01&offset=0",
+		"from=2020-01-01&to=2026-12-01&offset=0", "from=2026-12-01&to=2026-12-15"} {
+		c.fail("GET", "/api/me/moods?"+q, nil, http.StatusBadRequest, "invalid_range")
+	}
+
+	var rev store.WeeklyReview
+	c.call("POST", "/api/me/reviews/2026-12-14", nil, http.StatusOK, &rev)
+	if rev.Status != store.ReviewPending || rev.Week != "2026-12-14" {
+		t.Fatalf("requested: %+v", rev)
+	}
+	c.fail("POST", "/api/me/reviews/2026-12-15", nil, http.StatusBadRequest, "invalid_week")
+	var list struct {
+		Reviews  []store.WeeklyReview `json:"reviews"`
+		ThisWeek string               `json:"thisWeek"`
+	}
+	c.call("GET", "/api/me/reviews", nil, http.StatusOK, &list)
+	if len(list.Reviews) != 1 || list.ThisWeek == "" {
+		t.Fatalf("reviews: %+v", list)
+	}
+}

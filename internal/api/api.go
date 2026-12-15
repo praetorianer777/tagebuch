@@ -44,6 +44,9 @@ type Server struct {
 	Version string
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Location is where weeks of the weekly review begin; nil means
+	// time.Local, as for the worker.
+	Location *time.Location
 
 	loginMu sync.Mutex
 }
@@ -71,6 +74,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/me/groups", s.knownGroups)
 			r.Put("/me/groups/{key}", s.updateGroup)
 			r.Delete("/me/groups/{key}", s.forgetGroup)
+			r.Get("/me/reviews", s.reviews)
+			r.Post("/me/reviews/{week}", s.requestReview)
+			r.Get("/me/moods", s.moods)
 			r.Get("/me/gotree", s.myGoTree)
 			r.Put("/me/gotree", s.setGoTreePerson)
 			r.Delete("/me/gotree", s.clearGoTreePerson)

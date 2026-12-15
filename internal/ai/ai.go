@@ -311,67 +311,9 @@ var topicList = func() string {
 
 // Classify proposes title, mood, family and mentioned persons for text.
 func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
-	messages := []map[string]string{{"role": "user", "content": promptFor(text) + text}}
-	path := "/api/chat"
-	request := map[string]any{
-		"model":      c.Model,
-		"messages":   messages,
-		"format":     schema,
-		"stream":     false,
-		"think":      false,
-		"keep_alive": "5m",
-		"options":    map[string]any{"temperature": 0},
-	}
-	if c.API == APIOpenAI {
-		path = "/v1/chat/completions"
-		request = map[string]any{
-			"model":       c.Model,
-			"messages":    messages,
-			"temperature": 0,
-			"response_format": map[string]any{
-				"type":        "json_schema",
-				"json_schema": map[string]any{"name": "entry", "strict": true, "schema": schema},
-			},
-		}
-		// Thinking costs much time and was not better in eval/. llama-server
-		// passes this to the chat template (Qwen, DeepSeek and others honour
-		// it); OpenAI itself rejects unknown fields, so it is left out there.
-		if !strings.Contains(c.URL, "api.openai.com") {
-			request["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
-		}
-	}
-	body, err := json.Marshal(request)
+	content, err := c.chat(ctx, promptFor(text)+text, "entry", schema, 0)
 	if err != nil {
-		return Result{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+path,
-		bytes.NewReader(body))
-	if err != nil {
-		return Result{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.Key != "" {
-		req.Header.Set("Authorization", "Bearer "+c.Key)
-	}
-	var res struct {
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if err := doJSON(c.client(), req, &res); err != nil {
 		return Result{}, fmt.Errorf("classification: %w", err)
-	}
-	content := res.Message.Content
-	if c.API == APIOpenAI {
-		if len(res.Choices) == 0 {
-			return Result{}, errors.New("classification: answer without choices")
-		}
-		content = res.Choices[0].Message.Content
 	}
 	var out struct {
 		Title   string    `json:"title"`
@@ -410,4 +352,72 @@ func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
 		r.Topics = r.Topics[:category.MaxTopics]
 	}
 	return r, nil
+}
+
+// chat sends one user message and returns the model's answer, constrained
+// to the JSON schema named name.
+func (c Classifier) chat(ctx context.Context, content, name string, schema any, temperature float64) (string,
+	error) {
+	messages := []map[string]string{{"role": "user", "content": content}}
+	path := "/api/chat"
+	request := map[string]any{
+		"model":      c.Model,
+		"messages":   messages,
+		"format":     schema,
+		"stream":     false,
+		"think":      false,
+		"keep_alive": "5m",
+		"options":    map[string]any{"temperature": temperature},
+	}
+	if c.API == APIOpenAI {
+		path = "/v1/chat/completions"
+		request = map[string]any{
+			"model":       c.Model,
+			"messages":    messages,
+			"temperature": temperature,
+			"response_format": map[string]any{
+				"type":        "json_schema",
+				"json_schema": map[string]any{"name": name, "strict": true, "schema": schema},
+			},
+		}
+		// Thinking costs much time and was not better in eval/. llama-server
+		// passes this to the chat template (Qwen, DeepSeek and others honour
+		// it); OpenAI itself rejects unknown fields, so it is left out there.
+		if !strings.Contains(c.URL, "api.openai.com") {
+			request["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
+		}
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+path,
+		bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	}
+	var res struct {
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := doJSON(c.client(), req, &res); err != nil {
+		return "", err
+	}
+	if c.API == APIOpenAI {
+		if len(res.Choices) == 0 {
+			return "", errors.New("answer without choices")
+		}
+		return res.Choices[0].Message.Content, nil
+	}
+	return res.Message.Content, nil
 }
