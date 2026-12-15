@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-15
+
 ### Changed
 
 - Story prompts you have answered are not suggested again until you have answered all of them; then the one you
