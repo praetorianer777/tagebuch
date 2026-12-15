@@ -64,6 +64,12 @@ JSON: `GET /api/stats/corrections?since=YYYY-MM-DD`.
 title, people or places, regardless of case and accents (“jurgen umgez” finds “Jürgen … umgezogen”). The results
 show the passage around the matches. It uses SQLite's FTS5 index, kept up to date by triggers.
 
+**Date.** An entry is dated by when it was recorded; “Change date” moves it to the day it is about, keeping the
+recording time (`spokenAt`). Words in the text that name one day – “gestern”, “vorgestern”, “letzten Freitag”,
+“am Sonntag”, “am 3. Dezember”, “am 3.12.”, “yesterday”, “last Friday”, “December 3” – are found by a fixed list
+(no model), counted from the recording, and offered as the date; vague words such as “neulich” or “letzte Woche”
+are not. `PUT /api/entries/{id}` takes `"recordedAt"` (RFC 3339).
+
 **Prompts and this day.** When nothing comes to mind, the recorder suggests a question to tell about: general ones
 and ones about the people you confirmed (“How did you meet Marie?”). An answered question is kept with the entry
 (`prompt`), shown on it, and handed to the model with the text. Below the recorder are your entries from the same

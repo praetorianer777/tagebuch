@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -67,5 +68,29 @@ func TestSearch(t *testing.T) {
 	}
 	if got := search("damals"); len(got) != 0 {
 		t.Errorf("deleted entry found: %+v", got)
+	}
+}
+
+func TestMoveEntryToAnotherDay(t *testing.T) {
+	st, uid := setup(t)
+	ctx := context.Background()
+	e := classified(t, st, uid, store.Classification{})
+	if e.SpokenAt == "" || e.SpokenAt != e.RecordedAt {
+		t.Fatalf("spoken at: %q, recorded at %q", e.SpokenAt, e.RecordedAt)
+	}
+	in := store.EntryInput{Text: e.Text, Mood: "positive", RecordedAt: "2026-12-14T19:30:00+01:00"}
+	got, err := st.UpdateEntry(ctx, e.ID, uid, in)
+	if err != nil || got.RecordedAt != "2026-12-14T18:30:00Z" || got.SpokenAt != e.SpokenAt {
+		t.Fatalf("moved: %+v %v", got, err)
+	}
+	in.RecordedAt = ""
+	if got, err = st.UpdateEntry(ctx, e.ID, uid, in); err != nil || got.RecordedAt != "2026-12-14T18:30:00Z" {
+		t.Fatalf("an empty date keeps it: %q %v", got.RecordedAt, err)
+	}
+	for _, bad := range []string{"gestern", "1799-12-31T12:00:00Z", "2999-01-01T00:00:00Z"} {
+		in.RecordedAt = bad
+		if _, err := st.UpdateEntry(ctx, e.ID, uid, in); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
 	}
 }

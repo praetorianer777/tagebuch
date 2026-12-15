@@ -4,6 +4,12 @@
 
 ### Added
 
+- The date of an entry can be changed afterwards (“Change date” under the title), for when you tell about it a day
+  later. If the text says when it happened – “gestern”, “letzten Freitag”, “am 3. Dezember”, “yesterday” – the
+  entry offers that day. The recording time stays visible.
+
+### Added
+
 - Full-text search: every word you type has to occur, as the start of a word, in the text, title, people or places,
   regardless of case and accents (“jurgen” finds “Jürgen”). The results show the passage around the matched words
   with them highlighted.

@@ -24,6 +24,7 @@ import {
   relations,
   topics,
 } from '../lib/labels'
+import { dateHint, onDay } from '../lib/dateHint'
 import { useMe } from '../lib/me'
 import { checkRow, chip, field, hint, pageTitle, primary, secondary, textArea, textButton } from '../lib/ui'
 
@@ -54,6 +55,7 @@ export function EntryPage() {
 
 function toInput(e: Entry): EntryInput {
   return {
+    recordedAt: e.recordedAt,
     title: e.title,
     text: e.text,
     mood: e.mood,
@@ -173,9 +175,7 @@ function EntryForm({ entry }: { entry: Entry }) {
         <header className="space-y-1">
           <BackLink to={confirmed ? '/journal' : '/review'} />
           <h1 className={pageTitle}>{entry.title || (busy ? t.common.newRecording : t.common.untitled)}</h1>
-          <p className={hint}>
-            <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
-          </p>
+          <DateField entry={entry} form={form} setForm={setForm} />
         </header>
 
         {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
@@ -524,6 +524,61 @@ function SharedEntry({ entry }: { entry: Entry }) {
       </div>
     </article>
   )
+}
+
+/** The day the entry is about: shown, editable, and proposed from words such as "gestern" in the text. */
+function DateField({ entry, form, setForm }: FieldProps) {
+  const { t } = useI18n()
+  const [editing, setEditing] = useState(false)
+  const at = new Date(form.recordedAt ?? entry.recordedAt)
+  const found = form.kind === 'memory' ? null : dateHint(form.text, new Date(entry.spokenAt || entry.recordedAt))
+  const suggestion = found && found.day.toDateString() !== at.toDateString() ? found : null
+  const set = (d: Date) => setForm((f) => ({ ...f, recordedAt: d.toISOString() }))
+  const moved = Boolean(entry.spokenAt) && new Date(entry.spokenAt).toDateString() !== at.toDateString()
+  return (
+    <div className="space-y-1">
+      <p className={`${hint} flex flex-wrap items-center gap-x-2`}>
+        <time dateTime={at.toISOString()}>{formatDate(at.toISOString(), t.locale)}</time>
+        {!editing && (
+          <button type="button" className={`${textButton} text-accent`} onClick={() => setEditing(true)}>
+            {t.entry.changeDate}
+          </button>
+        )}
+      </p>
+      {editing && (
+        <label className="block max-w-xs">
+          <span className="mb-1 block text-sm font-medium">{t.entry.date}</span>
+          <input
+            type="datetime-local"
+            className={field}
+            value={localInput(at)}
+            max={localInput(new Date())}
+            onChange={(e) => e.target.value && set(new Date(e.target.value))}
+          />
+        </label>
+      )}
+      {moved && <p className={hint}>{t.entry.spokenOn(formatDate(entry.spokenAt, t.locale))}</p>}
+      {suggestion && (
+        <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-accent-soft/60 px-3 py-1 text-sm">
+          <span>
+            {t.entry.dateInText(
+              suggestion.words,
+              suggestion.day.toLocaleDateString(t.locale, { weekday: 'long', day: 'numeric', month: 'long' }),
+            )}
+          </span>
+          <button type="button" className={`${textButton} text-accent`} onClick={() => set(onDay(at, suggestion.day))}>
+            {t.entry.useDate}
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** A date as a datetime-local input wants it, in local time. */
+function localInput(d: Date) {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 /** The question the author answered with the recording. */

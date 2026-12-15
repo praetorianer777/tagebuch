@@ -23,6 +23,7 @@ const lastYear = {
   title: 'Marie ist umgezogen',
   text: 'Heute haben wir es erfahren.',
   recordedAt: '2025-12-15T09:00:00Z',
+  spokenAt: '2025-12-15T09:00:00Z',
   mood: 'positive',
   topics: [],
   persons: [],

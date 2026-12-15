@@ -40,12 +40,16 @@ type Person struct {
 
 // Entry is one recording with its transcript and classification.
 type Entry struct {
-	ID              int64   `json:"id"`
-	UserID          int64   `json:"userId"`
-	Author          string  `json:"author"`
-	Username        string  `json:"-"`
-	Shared          bool    `json:"shared"`
-	RecordedAt      string  `json:"recordedAt"`
+	ID       int64  `json:"id"`
+	UserID   int64  `json:"userId"`
+	Author   string `json:"author"`
+	Username string `json:"-"`
+	Shared   bool   `json:"shared"`
+	// RecordedAt is the day and time the entry is about: when it was
+	// recorded, unless the author moved it ("yesterday I …").
+	RecordedAt string `json:"recordedAt"`
+	// SpokenAt is when the recording was made; it never changes.
+	SpokenAt        string  `json:"spokenAt"`
 	CreatedAt       string  `json:"createdAt"`
 	UpdatedAt       string  `json:"updatedAt"`
 	Status          string  `json:"status"`
@@ -118,7 +122,7 @@ const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), c
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
 	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
-	e.suggested_persons, e.pending_groups, e.prompt, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
+	e.suggested_persons, e.pending_groups, e.prompt, e.spoken_at, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id
 	LEFT JOIN gotree_stories g ON g.entry_id = e.id`
@@ -134,7 +138,7 @@ func scanEntry(row scanner) (Entry, error) {
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
-		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups, &e.Prompt,
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups, &e.Prompt, &e.SpokenAt,
 		&storyID, &sentAt, &audio, &sentVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
@@ -218,10 +222,10 @@ func (s *Store) CreateEntry(ctx context.Context, in NewEntry) (e Entry, created 
 	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO entries (user_id, client_id, recorded_at, created_at, updated_at, status, audio_path, audio_mime,
-			duration_seconds, prompt)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			duration_seconds, spoken_at, prompt)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.UserID, clientID, in.RecordedAt.UTC().Format(time.RFC3339), now, now, StatusQueued, in.AudioPath,
-		in.AudioMime, in.DurationSeconds, clip(strings.Join(strings.Fields(strings.ToValidUTF8(in.Prompt, "")), " "), MaxPrompt))
+		in.AudioMime, in.DurationSeconds, in.RecordedAt.UTC().Format(time.RFC3339), clip(strings.Join(strings.Fields(strings.ToValidUTF8(in.Prompt, "")), " "), MaxPrompt))
 	if err != nil {
 		return e, false, err
 	}
@@ -796,17 +800,19 @@ var errProcessing = conflict("entry_processing", nil, "the entry is still being 
 // entry's pending groups; nil keeps them, so that a client which does not
 // know about groups cannot drop them.
 type EntryInput struct {
-	Title   string       `json:"title"`
-	Text    string       `json:"text"`
-	Mood    string       `json:"mood"`
-	Family  bool         `json:"family"`
-	Shared  bool         `json:"shared"`
-	Persons []Person     `json:"persons"`
-	Kind    string       `json:"kind"`
-	Period  string       `json:"period"`
-	Places  []string     `json:"places"`
-	Topics  []string     `json:"topics"`
-	Groups  []GroupSplit `json:"groups"`
+	// RecordedAt, RFC 3339, moves the entry to another day; empty keeps it.
+	RecordedAt string       `json:"recordedAt,omitempty"`
+	Title      string       `json:"title"`
+	Text       string       `json:"text"`
+	Mood       string       `json:"mood"`
+	Family     bool         `json:"family"`
+	Shared     bool         `json:"shared"`
+	Persons    []Person     `json:"persons"`
+	Kind       string       `json:"kind"`
+	Period     string       `json:"period"`
+	Places     []string     `json:"places"`
+	Topics     []string     `json:"topics"`
+	Groups     []GroupSplit `json:"groups"`
 }
 
 func unknownKind(k string) error {
@@ -912,9 +918,16 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 	defer tx.Rollback()
 	// The status condition closes the gap to the worker requeueing the
 	// entry between the check above and this update.
+	recorded := e.RecordedAt
+	if in.RecordedAt != "" {
+		if recorded, err = s.validRecordedAt(in.RecordedAt); err != nil {
+			return Entry{}, err
+		}
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE entries SET title = ?, text = ?, mood = ?, family = ?, shared = ?,
-		kind = ?, period = ?, updated_at = ? WHERE id = ? AND status NOT IN (?, ?)`, in.Title, in.Text, in.Mood,
-		in.Family, in.Shared, in.Kind, in.Period, s.stamp(), id, StatusQueued, StatusTranscribed)
+		kind = ?, period = ?, recorded_at = ?, updated_at = ? WHERE id = ? AND status NOT IN (?, ?)`, in.Title,
+		in.Text, in.Mood, in.Family, in.Shared, in.Kind, in.Period, recorded, s.stamp(), id, StatusQueued,
+		StatusTranscribed)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -1051,4 +1064,16 @@ func (s *Store) OnThisDay(ctx context.Context, userID int64, monthDay string, ye
 	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.user_id = ? AND e.status = ?
 		AND strftime('%m-%d', e.recorded_at, ?) = ? AND CAST(strftime('%Y', e.recorded_at, ?) AS INTEGER) < ?
 		ORDER BY e.recorded_at DESC LIMIT 20`, userID, StatusConfirmed, shift, monthDay, shift, year)
+}
+
+// validRecordedAt checks a new date for an entry: from 1800, as old as a
+// family's memories go, up to a day ahead of now for clocks that are off.
+// It returns the time in UTC as stored.
+func (s *Store) validRecordedAt(v string) (string, error) {
+	at, err := time.Parse(time.RFC3339, v)
+	if err != nil || at.Year() < 1800 || at.After(s.now().Add(24*time.Hour)) {
+		return "", invalid("invalid_recorded_at", map[string]any{"recordedAt": v},
+			"recordedAt: want an RFC 3339 time from 1800 up to now")
+	}
+	return at.UTC().Format(time.RFC3339), nil
 }
