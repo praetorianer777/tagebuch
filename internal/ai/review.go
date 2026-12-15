@@ -25,11 +25,16 @@ var reviewSchema = map[string]any{
 }
 
 const reviewPrompt = `You write the weekly review of a spoken diary. Its author reads it at the end of the week.
-Write in %s and speak to the author as "you", warmly but without flattery.
-In four to seven sentences: what happened this week, who was part of it, how the week felt overall, and one thing
-that went well. Use only what the entries say: no advice, no invented details, no headings or lists.
+Write in %s. Speak to the author alone, in the second person singular (German "du", never "ihr").
+In three to five sentences: what happened this week, who was part of it, how the week felt overall, and one thing
+that went well.
+Strict rules:
+- Every statement must come from an entry below. Do not add events, causes, places or feelings the entries do
+  not state, and do not combine two entries into one event.
+- Name days only as the entries give them.
+- No advice, no headings, no lists.
 
-Entries of the week:
+Entries of the week, oldest first:
 `
 
 // Review writes a short summary of a week's diary entries, in the
@@ -49,8 +54,9 @@ func (c Classifier) Review(ctx context.Context, entries []DiaryEntry) (string, e
 	if l := language(strings.Join(all, "\n")); l != "" {
 		lang = l + ", the language of the entries"
 	}
-	// A little warmth keeps the review from reading like a list.
-	content, err := c.chat(ctx, fmt.Sprintf(reviewPrompt, lang)+b.String(), "review", reviewSchema, 0.4)
+	// Any temperature made the 9B model invent events ("Marie's birthday
+	// party") that no entry mentions.
+	content, err := c.chat(ctx, fmt.Sprintf(reviewPrompt, lang)+b.String(), "review", reviewSchema, 0)
 	if err != nil {
 		return "", fmt.Errorf("review: %w", err)
 	}
