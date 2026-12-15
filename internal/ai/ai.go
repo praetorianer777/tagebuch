@@ -250,7 +250,7 @@ var schema = map[string]any{
 
 var prompt = `You classify spoken diary entries. The speaker is "I". The entry may be in any language.
 
-title – a short heading for the entry, at most six words, in the language of the entry.
+title – a short heading for the entry, at most six words, in %s.
 
 mood – which feeling prevails:
 - positive: a pleasant, happy or relieving experience
@@ -277,6 +277,15 @@ topics – one to three that fit the entry best:
 Entry:
 `
 
+// promptFor names the entry's language for the title where it is clear.
+func promptFor(text string) string {
+	lang := "the language of the entry"
+	if l := language(text); l != "" {
+		lang = l + ", the language of the entry"
+	}
+	return strings.Replace(prompt, "%s", lang, 1)
+}
+
 var topicHelp = map[string]string{
 	"children":    "the speaker's children or grandchildren, raising them",
 	"family":      "relatives, family life, family events",
@@ -302,7 +311,7 @@ var topicList = func() string {
 
 // Classify proposes title, mood, family and mentioned persons for text.
 func (c Classifier) Classify(ctx context.Context, text string) (Result, error) {
-	messages := []map[string]string{{"role": "user", "content": prompt + text}}
+	messages := []map[string]string{{"role": "user", "content": promptFor(text) + text}}
 	path := "/api/chat"
 	request := map[string]any{
 		"model":      c.Model,
