@@ -52,6 +52,12 @@ export interface KnownPerson {
   updatedAt: string
 }
 
+/** A story prompt the user answered, with when it was last answered. */
+export interface AnsweredPrompt {
+  prompt: string
+  at: string
+}
+
 /** Whether Immich is set up, and whether this account's key works. */
 export interface ImmichState {
   configured: boolean
@@ -483,6 +489,7 @@ export const api = {
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
+  answeredPrompts: (signal?: AbortSignal) => request<AnsweredPrompt[]>('GET', '/api/me/prompts', undefined, signal),
   immichMe: (signal?: AbortSignal) => request<ImmichState>('GET', '/api/me/immich', undefined, signal),
   setImmichKey: (key: string) => request<ImmichState>('PUT', '/api/me/immich', { key }),
   clearImmichKey: () => request<ImmichState>('DELETE', '/api/me/immich'),

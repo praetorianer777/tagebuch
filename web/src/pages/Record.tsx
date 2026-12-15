@@ -31,7 +31,12 @@ export function Record() {
   // Read when a recording ends, which happens outside this render.
   const answeringRef = useRef<string>(undefined)
   answeringRef.current = answering
-  const shown = idea ?? pick(questions, undefined, seeded(new Date().toDateString()))
+  const answeredList = useQuery({
+    queryKey: ['answered-prompts'],
+    queryFn: ({ signal }) => api.answeredPrompts(signal),
+  })
+  const answered = useMemo(() => new Map((answeredList.data ?? []).map((a) => [a.prompt, a.at])), [answeredList.data])
+  const shown = idea ?? pick(questions, undefined, seeded(new Date().toDateString()), answered)
 
   const refreshPending = useCallback(
     () => void listPending().then((l) => setPending(l.filter((p) => p.userId === me.id).length)),
@@ -202,7 +207,7 @@ export function Record() {
             <button
               type="button"
               className={`${textButton} text-accent`}
-              onClick={() => setIdea(pick(questions, shown))}
+              onClick={() => setIdea(pick(questions, shown, Math.random, answered))}
             >
               {t.prompts.another}
             </button>

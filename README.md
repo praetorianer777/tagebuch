@@ -78,7 +78,8 @@ the entry's title and date to the photos' descriptions in Immich, after what is 
 
 **Prompts and this day.** When nothing comes to mind, the recorder suggests a question to tell about: general ones
 and ones about the people you confirmed (“How did you meet Marie?”). An answered question is kept with the entry
-(`prompt`), shown on it, and handed to the model with the text. Below the recorder are your entries from the same
+(`prompt`), shown on it, and handed to the model with the text. Answered questions are not suggested again until
+all are answered; then the one answered longest ago comes first (`GET /api/me/prompts`). Below the recorder are your entries from the same
 calendar day in earlier years (`GET /api/entries/on-this-day?day=MM-DD&year=YYYY&offset=minutes`).
 
 **Review.** The diary's “Review” tab shows:

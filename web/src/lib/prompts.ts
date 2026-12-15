@@ -52,10 +52,25 @@ export function prompts(t: Messages, people: KnownPerson[]): Prompts {
   return { personal, general: [...t.prompts.general] }
 }
 
-/** A question other than the current one; one about the author's people half of the time. */
-export function pick(p: Prompts, current?: string, random = Math.random): string | undefined {
-  const personal = p.personal.filter((q) => q !== current)
-  const general = p.general.filter((q) => q !== current)
+/**
+ * A question other than the current one, one about the author's people half
+ * of the time. Questions not answered yet come first; once every one is
+ * answered, the one answered longest ago comes back.
+ */
+export function pick(
+  p: Prompts,
+  current?: string,
+  random = Math.random,
+  answered: ReadonlyMap<string, string> = new Map(),
+): string | undefined {
+  const fresh = (q: string) => q !== current && !answered.has(q)
+  const personal = p.personal.filter(fresh)
+  const general = p.general.filter(fresh)
+  if (personal.length === 0 && general.length === 0) {
+    const all = [...p.personal, ...p.general].filter((q) => q !== current)
+    all.sort((a, b) => (answered.get(a) ?? '').localeCompare(answered.get(b) ?? ''))
+    return all[0] ?? current
+  }
   const from = personal.length > 0 && (general.length === 0 || random() < 0.5) ? personal : general
-  return from.length > 0 ? from[Math.floor(random() * from.length)] : current
+  return from[Math.floor(random() * from.length)]
 }

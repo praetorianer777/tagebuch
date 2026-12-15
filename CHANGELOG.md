@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-15
+
+### Changed
+
+- Story prompts you have answered are not suggested again until you have answered all of them; then the one you
+  answered longest ago comes back first.
+
 ## [0.9.1] - 2026-12-15
 
 ### Fixed

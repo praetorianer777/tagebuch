@@ -46,6 +46,13 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 
 var monthDay = regexp.MustCompile(`^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$`)
 
+// answeredPrompts lists the story prompts the user answered, so the
+// recorder can suggest others first.
+func (s *Server) answeredPrompts(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.AnsweredPrompts(r.Context(), userFrom(r).ID)
+	s.respond(w, http.StatusOK, list, err)
+}
+
 // onThisDay lists the user's entries from the same calendar day in earlier
 // years: day=MM-DD, year=YYYY and offset (minutes east of UTC) as the phone
 // sees them.
