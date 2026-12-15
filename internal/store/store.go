@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/praetorianer777/tagebuch/internal/category"
 	"github.com/praetorianer777/tagebuch/internal/kin"
@@ -39,20 +40,22 @@ type Person struct {
 
 // Entry is one recording with its transcript and classification.
 type Entry struct {
-	ID              int64    `json:"id"`
-	UserID          int64    `json:"userId"`
-	Author          string   `json:"author"`
-	Username        string   `json:"-"`
-	Shared          bool     `json:"shared"`
-	RecordedAt      string   `json:"recordedAt"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt"`
-	Status          string   `json:"status"`
-	Error           string   `json:"error"`
-	AudioPath       string   `json:"-"`
-	AudioMime       string   `json:"audioMime"`
-	DurationSeconds float64  `json:"durationSeconds"`
-	Transcript      string   `json:"transcript"`
+	ID              int64   `json:"id"`
+	UserID          int64   `json:"userId"`
+	Author          string  `json:"author"`
+	Username        string  `json:"-"`
+	Shared          bool    `json:"shared"`
+	RecordedAt      string  `json:"recordedAt"`
+	CreatedAt       string  `json:"createdAt"`
+	UpdatedAt       string  `json:"updatedAt"`
+	Status          string  `json:"status"`
+	Error           string  `json:"error"`
+	AudioPath       string  `json:"-"`
+	AudioMime       string  `json:"audioMime"`
+	DurationSeconds float64 `json:"durationSeconds"`
+	Transcript      string  `json:"transcript"`
+	// Prompt is the question the author answered with this recording.
+	Prompt          string   `json:"prompt"`
 	Title           string   `json:"title"`
 	Text            string   `json:"text"`
 	Mood            string   `json:"mood"`
@@ -86,6 +89,10 @@ type Entry struct {
 	// GoTree is set once the entry was sent to GoTree. Only its owner may
 	// see it; the API drops it for everyone else.
 	GoTree *GoTreeSent `json:"gotree,omitempty"`
+	// Snippet is, in search results, the text around the matched words,
+	// each between MarkStart and MarkEnd; empty when only the title,
+	// persons or places matched.
+	Snippet string `json:"snippet,omitempty"`
 }
 
 // VisibleTo reports whether a user may read the entry: its owner always,
@@ -111,7 +118,7 @@ const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), c
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
 	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
-	e.suggested_persons, e.pending_groups, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
+	e.suggested_persons, e.pending_groups, e.prompt, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id
 	LEFT JOIN gotree_stories g ON g.entry_id = e.id`
@@ -127,7 +134,7 @@ func scanEntry(row scanner) (Entry, error) {
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
-		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups,
+		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups, &e.Prompt,
 		&storyID, &sentAt, &audio, &sentVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
@@ -180,7 +187,12 @@ type NewEntry struct {
 	AudioPath       string
 	AudioMime       string
 	DurationSeconds float64
+	// Prompt is the question the recording answers, if any.
+	Prompt string
 }
+
+// MaxPrompt is the longest question an entry keeps, in characters.
+const MaxPrompt = 300
 
 // CreateEntry queues a recording for transcription. A repeated ClientID
 // of the same user returns the existing entry and created=false.
@@ -206,10 +218,10 @@ func (s *Store) CreateEntry(ctx context.Context, in NewEntry) (e Entry, created 
 	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO entries (user_id, client_id, recorded_at, created_at, updated_at, status, audio_path, audio_mime,
-			duration_seconds)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			duration_seconds, prompt)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.UserID, clientID, in.RecordedAt.UTC().Format(time.RFC3339), now, now, StatusQueued, in.AudioPath,
-		in.AudioMime, in.DurationSeconds)
+		in.AudioMime, in.DurationSeconds, clip(strings.Join(strings.Fields(strings.ToValidUTF8(in.Prompt, "")), " "), MaxPrompt))
 	if err != nil {
 		return e, false, err
 	}
@@ -387,12 +399,9 @@ func (f Filter) where() (string, []any, error) {
 		where = append(where, `e.family = ?`)
 		args = append(args, *f.Family)
 	}
-	if q := strings.TrimSpace(f.Query); q != "" {
-		where = append(where, `(e.text LIKE ? ESCAPE '\' OR e.title LIKE ? ESCAPE '\' OR e.id IN
-			(SELECT entry_id FROM entry_persons WHERE mention LIKE ? ESCAPE '\' OR name LIKE ? ESCAPE '\')
-			OR e.id IN (SELECT entry_id FROM entry_places WHERE name LIKE ? ESCAPE '\'))`)
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
-		args = append(args, like, like, like, like, like)
+	if m := matchQuery(f.Query); m != "" {
+		where = append(where, `e.id IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH ?)`)
+		args = append(args, m)
 	}
 	if p := strings.TrimSpace(f.Person); p != "" {
 		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE lower(name) = lower(?)
@@ -438,8 +447,12 @@ func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 500
 	}
-	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+where+
+	list, err := s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+where+
 		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	return list, s.fillSnippets(ctx, list, f.Query)
 }
 
 // ConfirmedEntries returns the confirmed entries of all accounts, private
@@ -467,6 +480,58 @@ func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]
 	}
 	cond, args := idsCond(list)
 	return list, s.fillDetails(ctx, list, cond, args...)
+}
+
+// matchQuery turns what someone typed into an FTS5 query: every word has to
+// occur, as the start of a word, so "mar umgez" finds "Marie ist
+// umgezogen". Quoting each word keeps FTS5 syntax such as AND, NEAR or
+// column filters out of the user's hands.
+func matchQuery(q string) string {
+	words := strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	terms := make([]string, 0, len(words))
+	for _, w := range words {
+		terms = append(terms, `"`+w+`"*`)
+	}
+	return strings.Join(terms, " ")
+}
+
+// Marks around the matched words in a Snippet; private use characters
+// cannot occur in spoken text.
+const (
+	MarkStart = "\uE000"
+	MarkEnd   = "\uE001"
+)
+
+// fillSnippets sets the Snippet of entries that a search found: the part
+// of the text around the matched words.
+func (s *Store) fillSnippets(ctx context.Context, list []Entry, query string) error {
+	m := matchQuery(query)
+	if m == "" || len(list) == 0 {
+		return nil
+	}
+	cond, args := idsCond(list)
+	rows, err := s.db.QueryContext(ctx, `SELECT rowid, snippet(entries_fts, 1, ?, ?, '…', 16) FROM entries_fts
+		WHERE entries_fts MATCH ? AND `+strings.Replace(cond, "entry_id", "rowid", 1),
+		append([]any{MarkStart, MarkEnd, m}, args...)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byID := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var snip string
+		if err := rows.Scan(&id, &snip); err != nil {
+			return err
+		}
+		byID[id] = snip
+	}
+	for i := range list {
+		if sn := byID[list[i].ID]; strings.Contains(sn, MarkStart) {
+			list[i].Snippet = sn
+		}
+	}
+	return rows.Err()
 }
 
 // AllEntries returns every entry of the user, oldest recording first,
@@ -966,4 +1031,24 @@ func (s *Store) exec(ctx context.Context, query string, args ...any) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// clip cuts s to at most n characters.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// OnThisDay returns the user's confirmed entries recorded on the calendar
+// day monthDay ("12-15") of years before year, newest first. offsetMinutes
+// is the reader's offset from UTC, so that an entry recorded at half past
+// midnight counts for the day the author lived it.
+func (s *Store) OnThisDay(ctx context.Context, userID int64, monthDay string, year, offsetMinutes int) ([]Entry,
+	error) {
+	shift := fmt.Sprintf("%+d minutes", offsetMinutes)
+	return s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE e.user_id = ? AND e.status = ?
+		AND strftime('%m-%d', e.recorded_at, ?) = ? AND CAST(strftime('%Y', e.recorded_at, ?) AS INTEGER) < ?
+		ORDER BY e.recorded_at DESC LIMIT 20`, userID, StatusConfirmed, shift, monthDay, shift, year)
 }

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- Full-text search: every word you type has to occur, as the start of a word, in the text, title, people or places,
+  regardless of case and accents (“jurgen” finds “Jürgen”). The results show the passage around the matched words
+  with them highlighted.
+- “Today one year ago”: below the recorder you see your entries from the same day in earlier years.
+- A “Review” tab in the diary: a weekly review that the language model writes every Monday from your confirmed
+  entries of the week before (also on request for the current week), your mood over the last 3 or 12 months, and
+  moods by topic and by person.
+- Story prompts: when you do not know what to tell, the recorder suggests a question – general ones (“What was
+  your first day at school like?”) and ones about the people you confirmed (“How did you meet Marie?”). Answer it,
+  and the question is kept with the entry and helps to classify it.
+
+### Changed
+
+- On a large screen an entry uses the width: the recording, title and text on the left, kind, mood, people, places
+  and topics on the right.
+
 ### Fixed
 
 - The fields of a person in an entry are labelled with what belongs in them: the mention as said in the text, the

@@ -21,6 +21,12 @@
   --color-danger: #be123c;
   --color-success: #047857;
   --color-warning: #92400e;
+
+  /* Moods in charts: teal and rose stay apart for red-green colour
+     blindness (checked with the dataviz validator), grey is the midpoint. */
+  --color-mood-positive: #0d9488;
+  --color-mood-informative: #b4bfcc;
+  --color-mood-negative: #e11d48;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -39,6 +45,9 @@
     --color-danger: #fb7185;
     --color-success: #34d399;
     --color-warning: #fbbf24;
+    --color-mood-positive: #14a89a;
+    --color-mood-informative: #4b5a70;
+    --color-mood-negative: #f0506e;
   }
 }
 

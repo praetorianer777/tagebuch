@@ -38,6 +38,7 @@ const entry: Entry = {
   audioMime: 'audio/webm',
   durationSeconds: 75,
   transcript: 'Als Kind in Breslau …',
+  prompt: '',
   title: 'Kindheit in Breslau',
   text: 'Als Kind in Breslau …',
   mood: 'positive',

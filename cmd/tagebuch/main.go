@@ -133,6 +133,7 @@ func run(log *slog.Logger) error {
 	gt := &bridge.Bridge{Store: st, Settings: svc.Current, AudioPath: arch.Path, Location: time.Local,
 		HTTP: &http.Client{Timeout: 20 * time.Minute}}
 	w := worker.New(st, arch.Path, svc, svc, log)
+	w.Reviewer, w.Location = svc, time.Local
 	go w.Run(ctx)
 
 	generated, err := push.GenerateKeys()
@@ -158,6 +159,7 @@ func run(log *slog.Logger) error {
 			MaxUpload:      int64(cfg.MaxUploadMB) << 20,
 			Frontend:       web.Dist(),
 			Version:        version,
+			Location:       time.Local,
 			Log:            log,
 			Wake:           w.Wake,
 			VAPIDPublicKey: vapid.Public,

@@ -168,276 +168,289 @@ function EntryForm({ entry }: { entry: Entry }) {
   const suggested = moodOf(entry.suggestedMood)
 
   return (
-    <article className="space-y-5">
-      <header className="space-y-1">
-        <BackLink to={confirmed ? '/journal' : '/review'} />
-        <h1 className={pageTitle}>{entry.title || (busy ? t.common.newRecording : t.common.untitled)}</h1>
-        <p className={hint}>
-          <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
-        </p>
-      </header>
+    <article className={wideGrid}>
+      <div className="space-y-5">
+        <header className="space-y-1">
+          <BackLink to={confirmed ? '/journal' : '/review'} />
+          <h1 className={pageTitle}>{entry.title || (busy ? t.common.newRecording : t.common.untitled)}</h1>
+          <p className={hint}>
+            <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
+          </p>
+        </header>
 
-      {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
-      <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
+        {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
+        <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
+        <Prompt text={entry.prompt} />
 
-      {entry.status === 'failed' && (
-        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">
-          {t.entry.failed(entry.error)}
-        </p>
-      )}
-
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">{t.entry.title}</span>
-        <input className={field} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-      </label>
-
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">{t.entry.text}</span>
-        <textarea className={textArea} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
-      </label>
-
-      <KindField entry={entry} form={form} setForm={setForm} />
-
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">
-          {t.entry.mood}
-          {suggested && <span className="font-normal text-muted">{t.entry.suggestion(t.moods[suggested.value])}</span>}
-        </legend>
-        <div className="grid grid-cols-3 gap-2">
-          {moods.map((m) => (
-            <button
-              key={m.value}
-              type="button"
-              aria-pressed={form.mood === m.value}
-              onClick={() => setForm({ ...form, mood: m.value })}
-              className={`min-h-12 rounded-xl border-2 px-1 py-2 font-medium ${
-                form.mood === m.value
-                  ? `${m.className} border-current`
-                  : 'border-line-strong bg-surface hover:bg-surface-2'
-              }`}
-            >
-              {t.moods[m.value]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <label className={checkRow}>
-        <input
-          type="checkbox"
-          className="h-6 w-6 shrink-0 accent-amber-600"
-          checked={form.family}
-          onChange={(e) => setForm({ ...form, family: e.target.checked })}
-        />
-        <span>
-          {t.entry.family}
-          {entry.suggestedFamily !== null && (
-            <span className="text-sm text-muted">
-              {t.entry.suggestion(entry.suggestedFamily ? t.common.yes : t.common.no)}
-            </span>
-          )}
-        </span>
-      </label>
-
-      <label className={checkRow}>
-        <input
-          type="checkbox"
-          className="h-6 w-6 shrink-0 accent-violet-600"
-          checked={form.shared}
-          onChange={(e) => setForm({ ...form, shared: e.target.checked })}
-        />
-        <span>
-          {t.entry.share}
-          <span className="block text-sm text-muted">{confirmed ? t.entry.sharedConfirmed : t.entry.sharedLater}</span>
-        </span>
-      </label>
-
-      <fieldset className="space-y-3">
-        <legend className="mb-2 text-sm font-medium">{t.entry.persons}</legend>
-        {form.persons.length === 0 && <p className={hint}>{t.entry.none}</p>}
-        {form.persons.map((p, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: persons have no id and keep their order while editing
-          <Fragment key={i}>
-            <div
-              className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-3 ${
-                p.relation === 'unknown'
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
-                  : 'border-line bg-surface'
-              }`}
-            >
-              <div className="grid gap-2 sm:grid-cols-3">
-                <label className="block">
-                  <FieldLabel text={t.entry.mention} hint={t.entry.mentionHint} />
-                  <input
-                    aria-label={t.entry.mention}
-                    autoComplete="off"
-                    className={field}
-                    value={p.mention}
-                    onChange={(e) => setPerson(i, { mention: e.target.value })}
-                  />
-                </label>
-                <label className="block">
-                  <FieldLabel text={t.entry.name} hint={t.entry.nameHint} />
-                  <input
-                    aria-label={t.entry.name}
-                    autoComplete="off"
-                    className={field}
-                    value={p.name}
-                    onChange={(e) => setPerson(i, { name: e.target.value })}
-                  />
-                </label>
-                <label className="block">
-                  <FieldLabel text={t.entry.relation} hint={t.entry.relationHint} />
-                  <select
-                    aria-label={t.entry.relation}
-                    className={field}
-                    value={p.relation}
-                    onChange={(e) => setPerson(i, { relation: e.target.value })}
-                  >
-                    {relations.map((r) => (
-                      <option key={r} value={r}>
-                        {t.relations[r]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {confirmed && !dirty && personName(p) && (
-                  <Link
-                    to={personLink('mine', personName(p))}
-                    className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}
-                  >
-                    {t.people.entriesWith(personName(p))}
-                  </Link>
-                )}
-                {p.group ? (
-                  <div className="flex flex-wrap items-center gap-x-3 sm:col-span-3">
-                    <span className={hint}>{t.entry.fromGroup(p.group)}</span>
-                    {firstOfGroup(form.persons, i) && (
-                      <button type="button" className={`${textButton} text-accent`} onClick={() => undo(i)}>
-                        {t.entry.undoSplit}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  splitting !== i &&
-                  p.mention.trim() &&
-                  !p.name.trim() && (
-                    <button
-                      type="button"
-                      className={`${textButton} -ml-2 justify-self-start text-accent sm:col-span-3`}
-                      onClick={() => setSplitting(i)}
-                    >
-                      {t.entry.split}
-                    </button>
-                  )
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label={t.entry.remove(p.mention)}
-                className="flex h-11 w-11 items-center justify-center self-start rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
-                onClick={() => {
-                  setSplitting(null)
-                  setForm((f) => ({
-                    ...f,
-                    persons: f.persons.filter((_, j) => j !== i),
-                  }))
-                }}
-              >
-                <Icon name="close" size={20} />
-              </button>
-            </div>
-            {splitting === i && (
-              <SplitEditor
-                mention={p.mention.trim()}
-                onApply={(members) => split(i, members)}
-                onCancel={() => setSplitting(null)}
-              />
-            )}
-          </Fragment>
-        ))}
-        <button
-          type="button"
-          className={`${textButton} -ml-2 text-accent`}
-          onClick={() =>
-            setForm((f) => ({
-              ...f,
-              persons: [...f.persons, { mention: '', name: '', relation: 'unknown' }],
-            }))
-          }
-        >
-          {t.entry.addPerson}
-        </button>
-      </fieldset>
-
-      <PlacesField entry={entry} form={form} setForm={setForm} linked={confirmed && !dirty} />
-      <TopicsField entry={entry} form={form} setForm={setForm} />
-
-      {error && (
-        <p role="alert" className="text-danger">
-          {errorText(t, error)}
-        </p>
-      )}
-
-      <div className="flex flex-col gap-3 sm:flex-row">
-        {!confirmed && (
-          <button
-            type="button"
-            disabled={!form.mood || !form.text.trim() || confirm.isPending || busy}
-            onClick={() => confirm.mutate()}
-            className={`${primary} flex-1`}
-          >
-            {t.entry.confirm}
-          </button>
+        {entry.status === 'failed' && (
+          <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">
+            {t.entry.failed(entry.error)}
+          </p>
         )}
-        <button
-          type="button"
-          disabled={!dirty || save.isPending || busy || (confirmed && !form.mood)}
-          onClick={() => save.mutate()}
-          className={`${secondary} flex-1`}
-        >
-          {save.isSuccess && !dirty ? t.entry.saved : t.entry.save}
-        </button>
+
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">{t.entry.title}</span>
+          <input className={field} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">{t.entry.text}</span>
+          <textarea
+            className={`${textArea} lg:min-h-[60vh]`}
+            value={form.text}
+            onChange={(e) => setForm({ ...form, text: e.target.value })}
+          />
+        </label>
+
+        {entry.transcript && entry.transcript !== form.text && (
+          <details className="text-muted">
+            <summary className="cursor-pointer py-2.5 font-medium">{t.entry.original}</summary>
+            <p className="mt-1 leading-relaxed whitespace-pre-wrap">{entry.transcript}</p>
+          </details>
+        )}
       </div>
 
-      {confirmed && entry.family && <GoTreeSend entry={entry} dirty={dirty} />}
+      <div className="space-y-5">
+        <KindField entry={entry} form={form} setForm={setForm} />
 
-      <div className="border-t border-line pt-3">
-        <div className="-mx-2 flex flex-wrap items-center gap-x-6">
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium">
+            {t.entry.mood}
+            {suggested && (
+              <span className="font-normal text-muted">{t.entry.suggestion(t.moods[suggested.value])}</span>
+            )}
+          </legend>
+          <div className="grid grid-cols-3 gap-2">
+            {moods.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                aria-pressed={form.mood === m.value}
+                onClick={() => setForm({ ...form, mood: m.value })}
+                className={`min-h-12 rounded-xl border-2 px-1 py-2 font-medium ${
+                  form.mood === m.value
+                    ? `${m.className} border-current`
+                    : 'border-line-strong bg-surface hover:bg-surface-2'
+                }`}
+              >
+                {t.moods[m.value]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <label className={checkRow}>
+          <input
+            type="checkbox"
+            className="h-6 w-6 shrink-0 accent-amber-600"
+            checked={form.family}
+            onChange={(e) => setForm({ ...form, family: e.target.checked })}
+          />
+          <span>
+            {t.entry.family}
+            {entry.suggestedFamily !== null && (
+              <span className="text-sm text-muted">
+                {t.entry.suggestion(entry.suggestedFamily ? t.common.yes : t.common.no)}
+              </span>
+            )}
+          </span>
+        </label>
+
+        <label className={checkRow}>
+          <input
+            type="checkbox"
+            className="h-6 w-6 shrink-0 accent-violet-600"
+            checked={form.shared}
+            onChange={(e) => setForm({ ...form, shared: e.target.checked })}
+          />
+          <span>
+            {t.entry.share}
+            <span className="block text-sm text-muted">
+              {confirmed ? t.entry.sharedConfirmed : t.entry.sharedLater}
+            </span>
+          </span>
+        </label>
+
+        <fieldset className="@container space-y-3">
+          <legend className="mb-2 text-sm font-medium">{t.entry.persons}</legend>
+          {form.persons.length === 0 && <p className={hint}>{t.entry.none}</p>}
+          {form.persons.map((p, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: persons have no id and keep their order while editing
+            <Fragment key={i}>
+              <div
+                className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-3 ${
+                  p.relation === 'unknown'
+                    ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
+                    : 'border-line bg-surface'
+                }`}
+              >
+                <div className="grid gap-2 @md:grid-cols-3">
+                  <label className="block">
+                    <FieldLabel text={t.entry.mention} hint={t.entry.mentionHint} />
+                    <input
+                      aria-label={t.entry.mention}
+                      autoComplete="off"
+                      className={field}
+                      value={p.mention}
+                      onChange={(e) => setPerson(i, { mention: e.target.value })}
+                    />
+                  </label>
+                  <label className="block">
+                    <FieldLabel text={t.entry.name} hint={t.entry.nameHint} />
+                    <input
+                      aria-label={t.entry.name}
+                      autoComplete="off"
+                      className={field}
+                      value={p.name}
+                      onChange={(e) => setPerson(i, { name: e.target.value })}
+                    />
+                  </label>
+                  <label className="block">
+                    <FieldLabel text={t.entry.relation} hint={t.entry.relationHint} />
+                    <select
+                      aria-label={t.entry.relation}
+                      className={field}
+                      value={p.relation}
+                      onChange={(e) => setPerson(i, { relation: e.target.value })}
+                    >
+                      {relations.map((r) => (
+                        <option key={r} value={r}>
+                          {t.relations[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {confirmed && !dirty && personName(p) && (
+                    <Link
+                      to={personLink('mine', personName(p))}
+                      className={`${textButton} -ml-2 justify-self-start text-accent @md:col-span-3`}
+                    >
+                      {t.people.entriesWith(personName(p))}
+                    </Link>
+                  )}
+                  {p.group ? (
+                    <div className="flex flex-wrap items-center gap-x-3 @md:col-span-3">
+                      <span className={hint}>{t.entry.fromGroup(p.group)}</span>
+                      {firstOfGroup(form.persons, i) && (
+                        <button type="button" className={`${textButton} text-accent`} onClick={() => undo(i)}>
+                          {t.entry.undoSplit}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    splitting !== i &&
+                    p.mention.trim() &&
+                    !p.name.trim() && (
+                      <button
+                        type="button"
+                        className={`${textButton} -ml-2 justify-self-start text-accent @md:col-span-3`}
+                        onClick={() => setSplitting(i)}
+                      >
+                        {t.entry.split}
+                      </button>
+                    )
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label={t.entry.remove(p.mention)}
+                  className="flex h-11 w-11 items-center justify-center self-start rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
+                  onClick={() => {
+                    setSplitting(null)
+                    setForm((f) => ({
+                      ...f,
+                      persons: f.persons.filter((_, j) => j !== i),
+                    }))
+                  }}
+                >
+                  <Icon name="close" size={20} />
+                </button>
+              </div>
+              {splitting === i && (
+                <SplitEditor
+                  mention={p.mention.trim()}
+                  onApply={(members) => split(i, members)}
+                  onCancel={() => setSplitting(null)}
+                />
+              )}
+            </Fragment>
+          ))}
+          <button
+            type="button"
+            className={`${textButton} -ml-2 text-accent`}
+            onClick={() =>
+              setForm((f) => ({
+                ...f,
+                persons: [...f.persons, { mention: '', name: '', relation: 'unknown' }],
+              }))
+            }
+          >
+            {t.entry.addPerson}
+          </button>
+        </fieldset>
+
+        <PlacesField entry={entry} form={form} setForm={setForm} linked={confirmed && !dirty} />
+        <TopicsField entry={entry} form={form} setForm={setForm} />
+
+        {error && (
+          <p role="alert" className="text-danger">
+            {errorText(t, error)}
+          </p>
+        )}
+
+        <div className="flex flex-col gap-3 sm:flex-row">
           {!confirmed && (
             <button
               type="button"
-              className={textButton}
-              disabled={reprocess.isPending}
-              onClick={() => reprocess.mutate()}
+              disabled={!form.mood || !form.text.trim() || confirm.isPending || busy}
+              onClick={() => confirm.mutate()}
+              className={`${primary} flex-1`}
             >
-              {entry.transcript ? t.entry.reclassify : t.entry.retranscribe}
+              {t.entry.confirm}
             </button>
           )}
-          {confirmDelete ? (
-            <span className="flex flex-wrap items-center gap-x-4">
-              <span className="px-2">{t.entry.reallyDelete}</span>
-              <button type="button" className={`${textButton} text-danger`} onClick={() => remove.mutate()}>
-                {t.entry.yesDelete}
+          <button
+            type="button"
+            disabled={!dirty || save.isPending || busy || (confirmed && !form.mood)}
+            onClick={() => save.mutate()}
+            className={`${secondary} flex-1`}
+          >
+            {save.isSuccess && !dirty ? t.entry.saved : t.entry.save}
+          </button>
+        </div>
+
+        {confirmed && entry.family && <GoTreeSend entry={entry} dirty={dirty} />}
+
+        <div className="border-t border-line pt-3">
+          <div className="-mx-2 flex flex-wrap items-center gap-x-6">
+            {!confirmed && (
+              <button
+                type="button"
+                className={textButton}
+                disabled={reprocess.isPending}
+                onClick={() => reprocess.mutate()}
+              >
+                {entry.transcript ? t.entry.reclassify : t.entry.retranscribe}
               </button>
-              <button type="button" className={textButton} onClick={() => setConfirmDelete(false)}>
-                {t.common.no}
+            )}
+            {confirmDelete ? (
+              <span className="flex flex-wrap items-center gap-x-4">
+                <span className="px-2">{t.entry.reallyDelete}</span>
+                <button type="button" className={`${textButton} text-danger`} onClick={() => remove.mutate()}>
+                  {t.entry.yesDelete}
+                </button>
+                <button type="button" className={textButton} onClick={() => setConfirmDelete(false)}>
+                  {t.common.no}
+                </button>
+              </span>
+            ) : (
+              <button type="button" className={`${textButton} text-danger`} onClick={() => setConfirmDelete(true)}>
+                {t.entry.delete}
               </button>
-            </span>
-          ) : (
-            <button type="button" className={`${textButton} text-danger`} onClick={() => setConfirmDelete(true)}>
-              {t.entry.delete}
-            </button>
-          )}
+            )}
+          </div>
         </div>
       </div>
-
-      {entry.transcript && entry.transcript !== form.text && (
-        <details className="text-muted">
-          <summary className="cursor-pointer py-2.5 font-medium">{t.entry.original}</summary>
-          <p className="mt-1 leading-relaxed whitespace-pre-wrap">{entry.transcript}</p>
-        </details>
-      )}
     </article>
   )
 }
@@ -446,67 +459,90 @@ function EntryForm({ entry }: { entry: Entry }) {
 function SharedEntry({ entry }: { entry: Entry }) {
   const { t } = useI18n()
   return (
-    <article className="space-y-5">
-      <header className="space-y-1">
-        <BackLink to="/family" />
-        <h1 className={pageTitle}>{entry.title || t.common.untitled}</h1>
-        <p className={hint}>
-          {entry.author} · <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
-        </p>
-      </header>
-      <div className="flex flex-wrap gap-2">
-        <MoodBadge mood={entry.mood} />
-        <MemoryBadge kind={entry.kind} period={entry.period} />
-        {entry.topics.map((topic) => (
-          <span key={topic} className="rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted">
-            {t.topics[topic] ?? topic}
-          </span>
-        ))}
+    <article className={wideGrid}>
+      <div className="space-y-5">
+        <header className="space-y-1">
+          <BackLink to="/family" />
+          <h1 className={pageTitle}>{entry.title || t.common.untitled}</h1>
+          <p className={hint}>
+            {entry.author} · <time dateTime={entry.recordedAt}>{formatDate(entry.recordedAt, t.locale)}</time>
+          </p>
+        </header>
+        <div className="flex flex-wrap gap-2">
+          <MoodBadge mood={entry.mood} />
+          <MemoryBadge kind={entry.kind} period={entry.period} />
+          {entry.topics.map((topic) => (
+            <span key={topic} className="rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted">
+              {t.topics[topic] ?? topic}
+            </span>
+          ))}
+        </div>
+        {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
+        <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
+        <Prompt text={entry.prompt} />
+        <p className="max-w-prose text-lg leading-relaxed whitespace-pre-wrap">{entry.text}</p>
       </div>
-      {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
-      <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
-      <p className="text-lg leading-relaxed whitespace-pre-wrap">{entry.text}</p>
-      {entry.persons.length > 0 && (
-        <section>
-          <h2 className="mb-1 font-semibold">{t.entry.persons}</h2>
-          <ul>
-            {entry.persons.map((p) => (
-              <li key={`${p.mention}-${p.relation}`}>
-                <Link
-                  to={personLink('family', personName(p))}
-                  title={t.people.entriesWith(personName(p))}
-                  className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
-                >
-                  {p.mention}
-                  {p.name && p.name !== p.mention && ` (${p.name})`}
-                </Link>
-                <span className="text-muted"> · {relationLabel(t, p.relation)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {entry.places.length > 0 && (
-        <section>
-          <h2 className="mb-1 font-semibold">{t.entry.places}</h2>
-          <ul className="flex flex-wrap gap-x-4">
-            {entry.places.map((p) => (
-              <li key={p}>
-                <Link
-                  to={placeLink('family', p)}
-                  title={t.entry.entriesAt(p)}
-                  className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
-                >
-                  {p}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div className="space-y-5">
+        {entry.persons.length > 0 && (
+          <section>
+            <h2 className="mb-1 font-semibold">{t.entry.persons}</h2>
+            <ul>
+              {entry.persons.map((p) => (
+                <li key={`${p.mention}-${p.relation}`}>
+                  <Link
+                    to={personLink('family', personName(p))}
+                    title={t.people.entriesWith(personName(p))}
+                    className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
+                  >
+                    {p.mention}
+                    {p.name && p.name !== p.mention && ` (${p.name})`}
+                  </Link>
+                  <span className="text-muted"> · {relationLabel(t, p.relation)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {entry.places.length > 0 && (
+          <section>
+            <h2 className="mb-1 font-semibold">{t.entry.places}</h2>
+            <ul className="flex flex-wrap gap-x-4">
+              {entry.places.map((p) => (
+                <li key={p}>
+                  <Link
+                    to={placeLink('family', p)}
+                    title={t.entry.entriesAt(p)}
+                    className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
+                  >
+                    {p}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
     </article>
   )
 }
+
+/** The question the author answered with the recording. */
+function Prompt({ text }: { text: string }) {
+  const { t } = useI18n()
+  if (!text) return null
+  return (
+    <p className="rounded-xl border-l-4 border-accent bg-accent-soft/50 px-4 py-2">
+      <span className="block text-sm font-medium text-muted">{t.entry.prompt}</span>
+      <span className="font-display text-lg">{text}</span>
+    </p>
+  )
+}
+
+/**
+ * One column on a phone; on a large screen the text on the left and what
+ * describes it on the right, so neither has to be scrolled past.
+ */
+const wideGrid = 'space-y-5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-10 lg:space-y-0'
 
 interface FieldProps {
   entry: Entry

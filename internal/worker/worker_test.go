@@ -274,3 +274,13 @@ func TestTranscriptionGetsTheAuthorsNames(t *testing.T) {
 		t.Fatalf("echoed prompt: status %s, text %q", got.Status, got.Text)
 	}
 }
+
+func TestClassifierTextNamesTheQuestion(t *testing.T) {
+	if got := classifierText(store.Entry{Text: "Heute war schön."}); got != "Heute war schön." {
+		t.Errorf("without a question: %q", got)
+	}
+	got := classifierText(store.Entry{Text: "Das war 1985.", Prompt: "Wie war dein erster Schultag?"})
+	if got != "(Answering the question: Wie war dein erster Schultag?)\nDas war 1985." {
+		t.Errorf("with a question: %q", got)
+	}
+}

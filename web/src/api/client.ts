@@ -52,6 +52,34 @@ export interface KnownPerson {
   updatedAt: string
 }
 
+export interface WeeklyReview {
+  /** The Monday the week starts on, YYYY-MM-DD. */
+  week: string
+  status: 'pending' | 'done' | 'failed'
+  text: string
+  entries: number
+  error: string
+  updatedAt: string
+}
+
+export interface Reviews {
+  reviews: WeeklyReview[]
+  /** The Monday of the current week on the server. */
+  thisWeek: string
+}
+
+export interface MoodCounts {
+  positive: number
+  negative: number
+  informative: number
+}
+
+export interface MoodStats {
+  days: (MoodCounts & { day: string })[]
+  topics: (MoodCounts & { key: string })[]
+  persons: (MoodCounts & { key: string })[]
+}
+
 export interface ChangeCount {
   from: string
   to: string
@@ -174,6 +202,8 @@ export interface Entry {
   audioMime: string
   durationSeconds: number
   transcript: string
+  /** The question the author answered with this recording; empty otherwise. */
+  prompt: string
   title: string
   text: string
   mood: Mood | ''
@@ -196,6 +226,8 @@ export interface Entry {
   suggestedPersons: Person[] | null
   /** Set once the owner sent the entry to GoTree; never sent for other people's entries. */
   gotree?: GoTreeState
+  /** In search results: the text around the matched words, each between U+E000 and U+E001. */
+  snippet?: string
 }
 
 /** The recording of an entry in GoTree: sent, pending (story sent, recording still to go), too_large or missing. */
@@ -371,6 +403,15 @@ export const api = {
   saveReminder: (input: ReminderInput) => request<ReminderState>('PUT', '/api/me/reminder', input),
   deleteReminder: (endpoint: string) =>
     request<ReminderState>('DELETE', `/api/me/reminder?${new URLSearchParams({ endpoint })}`),
+  reviews: (signal?: AbortSignal) => request<Reviews>('GET', '/api/me/reviews', undefined, signal),
+  requestReview: (week: string) => request<WeeklyReview>('POST', `/api/me/reviews/${encodeURIComponent(week)}`),
+  moods: (from: string, to: string, signal?: AbortSignal) =>
+    request<MoodStats>(
+      'GET',
+      `/api/me/moods?${new URLSearchParams({ from, to, offset: String(-new Date().getTimezoneOffset()) })}`,
+      undefined,
+      signal,
+    ),
   knownPeople: (signal?: AbortSignal) => request<KnownPerson[]>('GET', '/api/me/people', undefined, signal),
   forgetPerson: (key: string) => request<{ deleted: boolean }>('DELETE', `/api/me/people/${encodeURIComponent(key)}`),
   knownGroups: (signal?: AbortSignal) => request<PersonGroup[]>('GET', '/api/me/groups', undefined, signal),
@@ -404,6 +445,17 @@ export const api = {
   update: (id: number, input: EntryInput) => request<Entry>('PUT', `/api/entries/${id}`, input),
   confirm: (id: number) => request<Entry>('POST', `/api/entries/${id}/confirm`),
   process: (id: number) => request<Entry>('POST', `/api/entries/${id}/process`),
+  onThisDay: (date: Date, signal?: AbortSignal) =>
+    request<Entry[]>(
+      'GET',
+      `/api/entries/on-this-day?${new URLSearchParams({
+        day: `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+        year: String(date.getFullYear()),
+        offset: String(-date.getTimezoneOffset()),
+      })}`,
+      undefined,
+      signal,
+    ),
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,

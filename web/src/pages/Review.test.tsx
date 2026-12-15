@@ -20,6 +20,7 @@ const entry = (id: number, status: Entry['status']): Entry => ({
   audioMime: 'audio/webm',
   durationSeconds: 75,
   transcript: '',
+  prompt: '',
   title: `Entry ${id}`,
   text: '',
   mood: '',

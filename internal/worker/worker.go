@@ -32,13 +32,24 @@ type Classifier interface {
 	Classify(ctx context.Context, text string) (ai.Result, error)
 }
 
+// Reviewer writes the summary of a week's entries.
+type Reviewer interface {
+	Review(ctx context.Context, entries []ai.DiaryEntry) (string, error)
+}
+
 // Worker processes the queue.
 type Worker struct {
 	Store       *store.Store
 	AudioPath   func(rel string) string
 	Transcriber Transcriber
 	Classifier  Classifier
-	Log         *slog.Logger
+	// Reviewer, if set, writes a review of each finished week once it is
+	// over; Location says where weeks begin and Now what time it is (nil
+	// means time.Now).
+	Reviewer Reviewer
+	Location *time.Location
+	Now      func() time.Time
+	Log      *slog.Logger
 	// Backoff is how long to wait after a service was unavailable.
 	Backoff time.Duration
 
@@ -95,7 +106,7 @@ func (w *Worker) Run(ctx context.Context) {
 func (w *Worker) Step(ctx context.Context) (bool, error) {
 	e, err := w.Store.NextWork(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		return false, nil
+		return w.review(ctx)
 	}
 	if err != nil {
 		return false, err
@@ -120,7 +131,7 @@ func (w *Worker) Step(ctx context.Context) (bool, error) {
 		return true, w.Store.SaveTranscript(ctx, e.ID, text)
 	case store.StatusTranscribed:
 		start := time.Now()
-		res, err := w.Classifier.Classify(ctx, e.Text)
+		res, err := w.Classifier.Classify(ctx, classifierText(e))
 		if err != nil {
 			return true, w.fail(ctx, e, err)
 		}
@@ -175,4 +186,66 @@ func sameWords(a, b string) bool {
 		}), " ")
 	}
 	return words(a) == words(b)
+}
+
+// classifierText is the entry as the model sees it: an answer to one of the
+// app's questions ("What was your first day at school like?") is often a
+// memory only the question makes clear.
+func classifierText(e store.Entry) string {
+	if e.Prompt == "" {
+		return e.Text
+	}
+	return "(Answering the question: " + e.Prompt + ")\n" + e.Text
+}
+
+// review queues the review of last week once it is over and writes the
+// oldest pending one. Entries come first: a review waits while recordings
+// are being processed.
+func (w *Worker) review(ctx context.Context) (bool, error) {
+	if w.Reviewer == nil {
+		return false, nil
+	}
+	loc := w.Location
+	if loc == nil {
+		loc = time.Local
+	}
+	now := time.Now
+	if w.Now != nil {
+		now = w.Now
+	}
+	lastWeek := store.WeekStart(now().In(loc)).AddDate(0, 0, -7).Format(time.DateOnly)
+	if _, err := w.Store.QueueReviews(ctx, lastWeek, loc); err != nil {
+		return false, err
+	}
+	r, err := w.Store.NextReview(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	entries, err := w.Store.WeekEntries(ctx, r.UserID, r.Week, loc)
+	if err != nil {
+		return true, err
+	}
+	if len(entries) == 0 {
+		return true, w.Store.SaveReview(ctx, r.UserID, r.Week, "", 0)
+	}
+	in := make([]ai.DiaryEntry, 0, len(entries))
+	for _, e := range entries {
+		at, _ := time.Parse(time.RFC3339, e.RecordedAt)
+		in = append(in, ai.DiaryEntry{RecordedAt: at.In(loc), Title: e.Title, Text: e.Text, Mood: e.Mood})
+	}
+	start := time.Now()
+	text, err := w.Reviewer.Review(ctx, in)
+	if errors.Is(err, ai.ErrUnavailable) || ctx.Err() != nil {
+		return true, err
+	}
+	if err != nil {
+		w.Log.Warn("weekly review failed", "user", r.UserID, "week", r.Week, "err", err)
+		return true, w.Store.FailReview(ctx, r.UserID, r.Week, err.Error())
+	}
+	w.Log.Info("weekly review", "user", r.UserID, "week", r.Week, "entries", len(entries),
+		"secs", time.Since(start).Round(time.Second))
+	return true, w.Store.SaveReview(ctx, r.UserID, r.Week, text, len(entries))
 }

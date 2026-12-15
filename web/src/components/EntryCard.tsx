@@ -47,6 +47,25 @@ export function TopicBadges({ topics }: { topics: string[] }) {
   )
 }
 
+/** Search context with the matched words marked; the server puts them between U+E000 and U+E001. */
+export function Snippet({ text }: { text: string }) {
+  const parts = text.split(/\uE000|\uE001/)
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string never reorder
+          <mark key={i} className="rounded bg-amber-200 px-0.5 text-ink dark:bg-amber-700/60">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  )
+}
+
 /** `level` is the heading level of the title, one below the heading of the list. */
 export function EntryCard({
   entry,
@@ -109,7 +128,13 @@ export function EntryCard({
           {entry.status === 'failed' && entry.error && `: ${entry.error}`}
         </p>
       )}
-      {entry.text && <p className="mt-1.5 line-clamp-2 text-muted">{entry.text}</p>}
+      {entry.snippet ? (
+        <p className="mt-1.5 line-clamp-3 text-muted">
+          <Snippet text={entry.snippet} />
+        </p>
+      ) : (
+        entry.text && <p className="mt-1.5 line-clamp-2 text-muted">{entry.text}</p>
+      )}
     </>
   )
   if (busy) return <div className="rounded-2xl border border-dashed border-line-strong p-4">{body}</div>
