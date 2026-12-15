@@ -7,9 +7,10 @@
 - The date of an entry can be changed afterwards (“Change date” under the title), for when you tell about it a day
   later. If the text says when it happened – “gestern”, “letzten Freitag”, “am 3. Dezember”, “yesterday” – the
   entry offers that day. The recording time stays visible.
-
-### Added
-
+- Photos from Immich: link photos from your own Immich library to an entry – from the same day, from the years
+  of a memory, of the people in it, or by searching for what is in them. People you share the entry with see the
+  photos too. “Note in Immich” writes the entry's title and date into the photos' descriptions in Immich. An admin
+  sets Immich's address; everyone connects their own library with an API key under ⚙ → Me.
 - Full-text search: every word you type has to occur, as the start of a word, in the text, title, people or places,
   regardless of case and accents (“jurgen” finds “Jürgen”). The results show the passage around the matched words
   with them highlighted.

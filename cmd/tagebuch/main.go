@@ -127,7 +127,7 @@ func run(log *slog.Logger) error {
 		services.STTURL: cfg.STTURL, services.STTModel: cfg.STTModel, services.STTLanguage: cfg.STTLanguage,
 		services.STTKey: cfg.STTKey, services.LLMAPI: cfg.LLMAPI, services.LLMURL: cfg.LLMURL,
 		services.LLMModel: cfg.LLMModel, services.LLMKey: cfg.LLMKey,
-		services.GoTreeURL: cfg.GoTreeURL, services.GoTreeToken: cfg.GoTreeToken,
+		services.GoTreeURL: cfg.GoTreeURL, services.GoTreeToken: cfg.GoTreeToken, services.ImmichURL: cfg.ImmichURL,
 	}}
 	// Entry dates go to GoTree as the day in the server's time zone (TZ).
 	gt := &bridge.Bridge{Store: st, Settings: svc.Current, AudioPath: arch.Path, Location: time.Local,

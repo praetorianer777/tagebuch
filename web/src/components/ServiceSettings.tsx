@@ -10,6 +10,7 @@ const groups = [
   { service: 'stt', names: ['sttUrl', 'sttModel', 'sttLanguage', 'sttKey'] },
   { service: 'llm', names: ['llmApi', 'llmUrl', 'llmModel', 'llmKey'] },
   { service: 'gotree', names: ['gotreeUrl', 'gotreeToken'] },
+  { service: 'immich', names: ['immichUrl'] },
 ] as const
 
 type Service = (typeof groups)[number]['service']
@@ -95,6 +96,7 @@ function ServiceForm({ service, settings }: { service: Service; settings: Settin
       </summary>
       <form onSubmit={submit} className="space-y-3 border-t border-line p-4">
         {service === 'gotree' && <p className={hint}>{t.settings.gotreeHint}</p>}
+        {service === 'immich' && <p className={hint}>{t.settings.immichHint}</p>}
         {names.map((name) => {
           const s = byName[name]
           if (!s) return null
@@ -181,6 +183,7 @@ function ServiceForm({ service, settings }: { service: Service; settings: Settin
 function testDetail(t: Messages, r: TestResult) {
   if (r.code === 'gotree_ok')
     return t.settings.gotreeOk(String(r.params?.version ?? ''), Number(r.params?.persons ?? 0))
+  if (r.code === 'immich_ok') return t.settings.immichOk(String(r.params?.version ?? ''))
   if (r.code) return errorText(t, new ApiError(0, r.detail, r.code, r.params))
   return r.detail
 }

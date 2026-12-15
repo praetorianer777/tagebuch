@@ -5,8 +5,10 @@ import { ApiError, api, type Entry, type EntryInput, type GroupMember, type Kind
 import { MemoryBadge, MoodBadge } from '../components/EntryCard'
 import { GoTreeSend } from '../components/GoTreeSend'
 import { Icon } from '../components/Icon'
+import { PhotoGallery, PhotosField } from '../components/Photos'
 import { SplitEditor } from '../components/SplitEditor'
 import { useI18n } from '../i18n'
+import { dateHint, onDay } from '../lib/dateHint'
 import { errorText } from '../lib/errors'
 import { firstOfGroup, groupKey, groupsOf, splitPerson, undoSplit } from '../lib/groups'
 import {
@@ -24,7 +26,6 @@ import {
   relations,
   topics,
 } from '../lib/labels'
-import { dateHint, onDay } from '../lib/dateHint'
 import { useMe } from '../lib/me'
 import { checkRow, chip, field, hint, pageTitle, primary, secondary, textArea, textButton } from '../lib/ui'
 
@@ -181,6 +182,7 @@ function EntryForm({ entry }: { entry: Entry }) {
         {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
         <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
         <Prompt text={entry.prompt} />
+        {!busy && <PhotosField entry={entry} />}
 
         {entry.status === 'failed' && (
           <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">
@@ -480,6 +482,7 @@ function SharedEntry({ entry }: { entry: Entry }) {
         {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
         <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
         <Prompt text={entry.prompt} />
+        <PhotoGallery entry={entry} />
         <p className="max-w-prose text-lg leading-relaxed whitespace-pre-wrap">{entry.text}</p>
       </div>
       <div className="space-y-5">

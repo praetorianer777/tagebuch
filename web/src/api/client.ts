@@ -52,6 +52,22 @@ export interface KnownPerson {
   updatedAt: string
 }
 
+/** Whether Immich is set up, and whether this account's key works. */
+export interface ImmichState {
+  configured: boolean
+  connected: boolean
+  name?: string
+  error?: string
+}
+
+export interface ImmichAsset {
+  id: string
+  /** Local time the photo was taken. */
+  takenAt: string
+  type: string
+  fileName: string
+}
+
 export interface WeeklyReview {
   /** The Monday the week starts on, YYYY-MM-DD. */
   week: string
@@ -229,6 +245,8 @@ export interface Entry {
   suggestedPersons: Person[] | null
   /** Set once the owner sent the entry to GoTree; never sent for other people's entries. */
   gotree?: GoTreeState
+  /** Ids of the Immich photos linked to the entry, in the author's library. */
+  photos: string[]
   /** In search results: the text around the matched words, each between U+E000 and U+E001. */
   snippet?: string
 }
@@ -436,7 +454,8 @@ export const api = {
   deleteUser: (id: number) => request<{ deletedEntries: number }>('DELETE', `/api/users/${id}`),
   settings: (signal?: AbortSignal) => request<Setting[]>('GET', '/api/settings', undefined, signal),
   updateSettings: (changes: Record<string, string | null>) => request<Setting[]>('PUT', '/api/settings', changes),
-  testService: (service: 'stt' | 'llm' | 'gotree') => request<TestResult>('POST', `/api/settings/test/${service}`),
+  testService: (service: 'stt' | 'llm' | 'gotree' | 'immich') =>
+    request<TestResult>('POST', `/api/settings/test/${service}`),
   modelStatus: (signal?: AbortSignal) => request<ModelStatus>('GET', '/api/settings/model', undefined, signal),
   pullModel,
   status: (signal?: AbortSignal) =>
@@ -464,6 +483,17 @@ export const api = {
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
+  immichMe: (signal?: AbortSignal) => request<ImmichState>('GET', '/api/me/immich', undefined, signal),
+  setImmichKey: (key: string) => request<ImmichState>('PUT', '/api/me/immich', { key }),
+  clearImmichKey: () => request<ImmichState>('DELETE', '/api/me/immich'),
+  immichSearch: (params: Record<string, string>, signal?: AbortSignal) =>
+    request<ImmichAsset[]>('GET', `/api/me/immich/search?${new URLSearchParams(params)}`, undefined, signal),
+  immichThumbnailUrl: (asset: string) => `/api/me/immich/assets/${encodeURIComponent(asset)}/thumbnail`,
+  setPhotos: (id: number, photos: string[]) => request<Entry>('PUT', `/api/entries/${id}/photos`, { photos }),
+  noteInImmich: (id: number, note: string) =>
+    request<{ changed: number; photos: number }>('POST', `/api/entries/${id}/photos/note`, { note }),
+  photoUrl: (id: number, asset: string, size: 'thumbnail' | 'preview' = 'thumbnail') =>
+    `/api/entries/${id}/photos/${encodeURIComponent(asset)}${size === 'preview' ? '?size=preview' : ''}`,
   gotreeMe: (signal?: AbortSignal) => request<GoTreeMe>('GET', '/api/me/gotree', undefined, signal),
   gotreeSearch: (q: string, signal?: AbortSignal) =>
     request<GoTreePerson[]>('GET', `/api/me/gotree/persons?${new URLSearchParams({ q })}`, undefined, signal),

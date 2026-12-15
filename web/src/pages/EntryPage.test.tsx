@@ -35,6 +35,7 @@ const memory: Entry = {
   period: 'ABT 1940',
   places: ['Breslau'],
   topics: ['children', 'family', 'history'],
+  photos: [],
   suggestedKind: 'memory',
   suggestedPeriod: 'ABT 1940',
   suggestedPlaces: ['Breslau'],
@@ -268,5 +269,71 @@ describe('EntryPage', () => {
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]?.persons).toEqual(withKids.persons)
     expect(sent[0]?.groups).toEqual([])
+  })
+})
+
+describe('EntryPage photos', () => {
+  let current: Entry
+  let searches: string[]
+  let linked: string[][]
+  beforeEach(() => {
+    searches = []
+    linked = []
+    current = { ...memory, persons: [{ mention: 'Mutti', name: 'Gertrud', relation: 'mother' }] }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        let body: unknown = []
+        if (path === '/api/me/immich') body = { configured: true, connected: true, name: 'oma' }
+        else if (path.startsWith('/api/me/immich/search')) {
+          searches.push(decodeURIComponent(path))
+          body = [
+            { id: 'a1', takenAt: '1940-06-01T10:00:00', type: 'IMAGE', fileName: 'schule.jpg' },
+            { id: 'a2', takenAt: '1941-06-01T10:00:00', type: 'IMAGE', fileName: 'garten.jpg' },
+          ]
+        } else if (path === `/api/entries/${current.id}/photos`) {
+          const { photos } = JSON.parse(String(init?.body)) as { photos: string[] }
+          linked.push(photos)
+          current = { ...current, photos }
+          body = current
+        } else if (path === `/api/entries/${current.id}`) body = current
+        return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('links photos from the time of a memory and from its people', async () => {
+    renderEntry(current)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add photos' }))
+    await screen.findByRole('button', { name: /Select schule.jpg/ })
+    expect(searches[0]).toMatch(/from=(1937-12-31|1938-01-01)/)
+    expect(searches[0]).toMatch(/to=(1942-12-31|1943-01-01)/)
+    fireEvent.click(screen.getByRole('button', { name: 'With these people' }))
+    await waitFor(() => expect(searches.some((s) => s.includes('persons=Gertrud'))).toBe(true))
+    fireEvent.click(await screen.findByRole('button', { name: /Select garten.jpg/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Link 1 photo' }))
+    await waitFor(() => expect(linked).toEqual([['a2']]))
+    expect(await screen.findByRole('button', { name: 'Show photo 1 large' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo 1' }))
+    await waitFor(() => expect(linked).toEqual([['a2'], []]))
+  })
+
+  it('points to the account settings when no key is set', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        const body =
+          path === '/api/me/immich'
+            ? { configured: true, connected: false }
+            : path === `/api/entries/${current.id}`
+              ? current
+              : []
+        return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    renderEntry(current)
+    expect(await screen.findByText(/connect your account under ⚙ → Me/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add photos' })).toBeNull()
   })
 })

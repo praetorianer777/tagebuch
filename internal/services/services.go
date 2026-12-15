@@ -32,10 +32,12 @@ const (
 	LLMKey      = "llmKey"
 	GoTreeURL   = "gotreeUrl"
 	GoTreeToken = "gotreeToken"
+	ImmichURL   = "immichUrl"
 )
 
 // Names are all settings, in the order the app shows them.
-var Names = []string{STTURL, STTModel, STTLanguage, STTKey, LLMAPI, LLMURL, LLMModel, LLMKey, GoTreeURL, GoTreeToken}
+var Names = []string{STTURL, STTModel, STTLanguage, STTKey, LLMAPI, LLMURL, LLMModel, LLMKey, GoTreeURL, GoTreeToken,
+	ImmichURL}
 
 // Secret reports whether a setting must never be sent back to a browser.
 func Secret(name string) bool { return name == STTKey || name == LLMKey || name == GoTreeToken }
@@ -118,7 +120,7 @@ func (m *Manager) Update(ctx context.Context, changes map[string]*string) error 
 func validate(name, v string) error {
 	params := map[string]any{"name": name, "value": v}
 	switch name {
-	case GoTreeURL:
+	case GoTreeURL, ImmichURL:
 		if v == "" {
 			return nil
 		}
