@@ -181,3 +181,36 @@ func TestSpokenNames(t *testing.T) {
 		t.Fatalf("bob: %q", got)
 	}
 }
+
+func TestCorrectingAConfirmedEntryFixesTheMemory(t *testing.T) {
+	st, anna := setup(t)
+	ctx := context.Background()
+	e := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "Marie", Relation: "unknown"}}})
+	e = confirmWith(t, st, e, []store.Person{{Mention: "Marie", Name: "Neumann", Relation: "partner"}})
+	want := map[string]store.KnownPerson{
+		"marie":    {Key: "marie", Name: "Neumann", Relation: "partner", Count: 1},
+		"neumann": {Key: "neumann", Name: "Neumann", Relation: "partner", Count: 1},
+	}
+	if got := known(t, st, anna); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after confirming the slip:\n got %+v\nwant %+v", got, want)
+	}
+
+	in := store.EntryInput{Text: e.Text, Mood: e.Mood, Persons: []store.Person{
+		{Mention: "Marie", Name: "Marie", Relation: "partner"}}, Kind: e.Kind}
+	if _, err := st.UpdateEntry(ctx, e.ID, anna, in); err != nil {
+		t.Fatal(err)
+	}
+	want = map[string]store.KnownPerson{"marie": {Key: "marie", Name: "Marie", Relation: "partner", Count: 1}}
+	if got := known(t, st, anna); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after the correction:\n got %+v\nwant %+v", got, want)
+	}
+
+	// Saving again without a change, or changing only the text, teaches nothing.
+	in.Text = "Marie ist umgezogen."
+	if _, err := st.UpdateEntry(ctx, e.ID, anna, in); err != nil {
+		t.Fatal(err)
+	}
+	if got := known(t, st, anna); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after an unrelated edit:\n got %+v\nwant %+v", got, want)
+	}
+}

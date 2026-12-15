@@ -963,6 +963,11 @@ func (s *Store) UpdateEntry(ctx context.Context, id, userID int64, in EntryInput
 	if err := replaceCategories(ctx, tx, id, in.Places, in.Topics); err != nil {
 		return Entry{}, err
 	}
+	if e.Status == StatusConfirmed {
+		if err := correctMemory(ctx, tx, userID, e.Persons, in.Persons, s.stamp()); err != nil {
+			return Entry{}, err
+		}
+	}
 	// A confirmed entry has taught the memory already; splits made later
 	// are kept in its persons only.
 	if in.Groups != nil && e.Status != StatusConfirmed {
