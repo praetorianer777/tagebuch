@@ -14,10 +14,10 @@ GoTree needs a version that has external ids on stories (after 0.1.0; on main si
 ## Decisions
 
 1. **One token for the installation.** An admin enters GoTree's address and an API token with the preset `edit`, or the scopes listed in the README, under
-   ⚙ → Services → GoTree, or sets `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`. The token is stored like the
+   ⚙ → Admin → Services → GoTree, or sets `TAGEBUCH_GOTREE_URL` and `TAGEBUCH_GOTREE_TOKEN`. The token is stored like the
    other service keys: never sent back to a browser, never logged. Every change shows in GoTree's change log
    under the token's name, not the Tagebuch account; Tagebuch logs who sent which entry.
-2. **Each account picks itself** in GoTree (⚙ → GoTree, search by name). The person becomes the story's
+2. **Each account picks itself** in GoTree (⚙ → People, search by name). The person becomes the story's
    `authorId` and the anchor for relations. It lives in Tagebuch, since a GoTree user need not be a person in the
    tree.
 3. **Manual only.** “Send to GoTree” on a confirmed family entry, for its author only, once GoTree is set up and

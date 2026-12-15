@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '../api/client'
 import { I18nProvider } from '../i18n'
@@ -16,12 +17,14 @@ const user = (isAdmin: boolean): User => ({
   entries: 3,
 })
 
-function renderAs(me: User) {
+function renderAs(me: User, url = '/account') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <I18nProvider>
       <QueryClientProvider client={qc}>
-        <MeContext.Provider value={me}>{children}</MeContext.Provider>
+        <MemoryRouter initialEntries={[url]}>
+          <MeContext.Provider value={me}>{children}</MeContext.Provider>
+        </MemoryRouter>
       </QueryClientProvider>
     </I18nProvider>
   )
@@ -43,16 +46,29 @@ describe('Account', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows known people to everyone but model accuracy only to admins', async () => {
+  it('opens on the personal settings with a tab per area', async () => {
     renderAs(user(false))
+    expect(await screen.findByRole('heading', { name: 'Change password' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Me' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'People' })).toHaveAttribute('href', '/account?tab=people')
+    expect(screen.queryByRole('heading', { name: 'Known people' })).not.toBeInTheDocument()
+  })
+
+  it('shows known people to everyone but the admin tab only to admins', async () => {
+    renderAs(user(false), '/account?tab=people')
     expect(await screen.findByRole('heading', { name: 'Known people' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
+
+    renderAs(user(false), '/account?tab=admin')
+    expect(await screen.findAllByRole('heading', { name: 'Change password' })).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'Model accuracy' })).not.toBeInTheDocument()
     expect(requested).not.toContain('/api/stats/corrections')
   })
 
-  it('shows model accuracy to admins', async () => {
-    renderAs(user(true))
+  it('shows accounts, services and model accuracy to admins under Admin', async () => {
+    renderAs(user(true), '/account?tab=admin')
     expect(await screen.findByRole('heading', { name: 'Model accuracy' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Known people' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Services' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Change password' })).not.toBeInTheDocument()
   })
 })

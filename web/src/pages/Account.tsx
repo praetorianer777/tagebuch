@@ -1,6 +1,7 @@
 import { Version } from '../components/Version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { api, type User } from '../api/client'
 import { GoTreeSelf } from '../components/GoTreeSelf'
 import { InstallSection } from '../components/Install'
@@ -15,17 +16,16 @@ import { card, checkRow, field, hint, pageTitle, primary, secondary, textButton 
 
 const section = `${card} space-y-3 p-4`
 
+const tabs = ['me', 'people', 'data', 'admin'] as const
+type Tab = (typeof tabs)[number]
+
 export function Account() {
   const { t } = useI18n()
   const me = useMe()
-  const qc = useQueryClient()
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onSuccess: () => {
-      qc.clear()
-      qc.setQueryData(['auth'], { loggedIn: false })
-    },
-  })
+  const [params] = useSearchParams()
+  const asked = params.get('tab') as Tab | null
+  const shown = tabs.filter((k) => k !== 'admin' || me.isAdmin)
+  const current: Tab = asked && shown.includes(asked) ? asked : 'me'
   return (
     <section className="space-y-5">
       <div>
@@ -35,21 +35,63 @@ export function Account() {
           {me.isAdmin && ` · ${t.account.admin}`}
         </p>
       </div>
+      <nav aria-label={t.account.tabsLabel} className="flex border-b border-line">
+        {shown.map((k) => (
+          <Link
+            key={k}
+            to={k === 'me' ? '/account' : `/account?tab=${k}`}
+            replace
+            aria-current={current === k ? 'page' : undefined}
+            className={`-mb-px inline-flex min-h-12 flex-1 items-center justify-center border-b-2 px-2 ${
+              current === k
+                ? 'border-accent font-semibold text-accent'
+                : 'border-transparent font-medium text-muted hover:text-ink'
+            }`}
+          >
+            {t.account.tabs[k]}
+          </Link>
+        ))}
+      </nav>
+      {current === 'me' && <MeTab />}
+      {current === 'people' && (
+        <>
+          <KnownPeople />
+          <GoTreeSelf />
+        </>
+      )}
+      {current === 'data' && <Backup />}
+      {current === 'admin' && (
+        <>
+          <Users />
+          <ServiceSettings />
+          <ModelAccuracy />
+        </>
+      )}
+    </section>
+  )
+}
+
+function MeTab() {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const logout = useMutation({
+    mutationFn: api.logout,
+    onSuccess: () => {
+      qc.clear()
+      qc.setQueryData(['auth'], { loggedIn: false })
+    },
+  })
+  return (
+    <>
       <LanguageSelect />
       <InstallSection />
       <ReminderSettings />
-      <KnownPeople />
-      <GoTreeSelf />
       <ChangePassword />
-      <Backup />
-      {me.isAdmin && <Users />}
-      {me.isAdmin && <ServiceSettings />}
-      {me.isAdmin && <ModelAccuracy />}
       <button type="button" className={secondary} onClick={() => logout.mutate()}>
         {t.account.logout}
       </button>
       <Version />
-    </section>
+    </>
   )
 }
 

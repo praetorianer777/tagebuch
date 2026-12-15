@@ -76,7 +76,15 @@ describe('ServiceSettings', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('sends only what changed: overrides, resets and new secrets', async () => {
+  it('shows each service collapsed with the address it uses', async () => {
+    render(<ServiceSettings />, { wrapper })
+    const stt = (await screen.findByText('Transcription (Whisper)')).closest('details')
+    expect(stt).not.toHaveAttribute('open')
+    expect(stt).toHaveTextContent('http://stt:8000')
+    expect(screen.getByText('GoTree (family tree)').closest('details')).toHaveTextContent('not set up')
+  })
+
+  it('saves each service on its own: overrides, resets and new secrets', async () => {
     render(<ServiceSettings />, { wrapper })
     const urls = await screen.findAllByLabelText('Server address')
     expect(urls[0]).toHaveValue('')
@@ -88,11 +96,13 @@ describe('ServiceSettings', () => {
     const keys = screen.getAllByLabelText('API key')
     fireEvent.change(keys[0] as HTMLElement, { target: { value: 'sk-new' } })
     fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    const saves = screen.getAllByRole('button', { name: 'Save' })
+    fireEvent.click(saves[0] as HTMLElement)
+    await waitFor(() => expect(sent).toEqual({ sttUrl: 'http://whisper:8771', sttKey: 'sk-new' }))
 
-    await waitFor(() =>
-      expect(sent).toEqual({ sttUrl: 'http://whisper:8771', sttKey: 'sk-new', llmUrl: null, llmKey: null }),
-    )
+    expect(screen.getAllByLabelText('Server address')[1]).toHaveValue('')
+    fireEvent.click(saves[1] as HTMLElement)
+    await waitFor(() => expect(sent).toEqual({ llmUrl: null, llmKey: null }))
   })
 
   it('shows a missing model and downloads it with progress', async () => {

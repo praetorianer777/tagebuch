@@ -131,7 +131,7 @@ describe('GoTree', () => {
   it('asks to pick oneself before sending', async () => {
     me = { configured: true, person: null }
     render(<GoTreeSend entry={entry} dirty={false} />, { wrapper })
-    expect(await screen.findByRole('link', { name: 'Choose now' })).toHaveAttribute('href', '/account')
+    expect(await screen.findByRole('link', { name: 'Choose now' })).toHaveAttribute('href', '/account?tab=people')
     expect(screen.queryByRole('button', { name: 'Send to GoTree' })).not.toBeInTheDocument()
   })
 
