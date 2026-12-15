@@ -33,6 +33,7 @@ const base: Entry = {
   period: '',
   places: [],
   topics: [],
+  photos: [],
   suggestedKind: 'diary',
   suggestedPeriod: '',
   suggestedPlaces: [],

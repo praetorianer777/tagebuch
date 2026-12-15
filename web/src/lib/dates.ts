@@ -17,3 +17,24 @@ export function addDays(d: Date, n: number) {
 export function mondayOf(d: Date) {
   return addDays(d, -((d.getDay() + 6) % 7))
 }
+
+/**
+ * The years a memory's GEDCOM period stands for, widened where it is vague:
+ * "ABT 1940" is 1938 to 1942, "BEF 1950" the ten years before.
+ */
+export function periodRange(period: string): { from: Date; to: Date } | null {
+  const years = (period.match(/\d{3,4}/g) ?? []).map(Number)
+  if (years.length === 0) return null
+  let first = Math.min(...years)
+  let last = Math.max(...years)
+  const p = period.trim().toUpperCase()
+  if (/^(ABT|CAL|EST) /.test(p)) {
+    first -= 2
+    last += 2
+  } else if (p.startsWith('BEF ')) {
+    first -= 10
+  } else if (p.startsWith('AFT ')) {
+    last += 10
+  }
+  return { from: new Date(first, 0, 1), to: new Date(last + 1, 0, 1) }
+}

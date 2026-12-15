@@ -16,6 +16,13 @@ export const en = {
     language: 'Language',
   },
   errors: {
+    immich_off: 'Immich is not set up. An admin can do that under ⚙ → Admin → Services.',
+    immich_no_key: 'Connect your Immich account first, under ⚙ → Me.',
+    immich_key: 'Immich refused the API key, or it lacks a permission.',
+    immich_unreachable: 'Immich cannot be reached.',
+    too_many_photos: (p: ErrorParams) => `At most ${p.max} photos per entry.`,
+    invalid_photo: 'This photo id is not valid.',
+    invalid_note: 'The note must be 1 to 300 characters long.',
     internal: 'Something went wrong on the server.',
     not_found: 'Not found.',
     invalid_json: 'The request could not be read.',
@@ -276,6 +283,37 @@ export const en = {
     weekOf: (date: string) => `Week of ${date}`,
     count: (n: number, mood: string) => `${mood}: ${n}`,
   },
+  immich: {
+    heading: 'Photos from Immich',
+    hint: 'In Immich, create an API key under Account settings → API keys with the permissions asset.read, asset.view, person.read, user.read and, to note entries in photos, asset.update. It stays on the server; others never see it.',
+    key: 'API key',
+    connect: 'Connect',
+    connected: (name: string) => `Connected as ${name}.`,
+    broken: 'The saved key no longer works. Enter a new one.',
+    disconnect: 'Disconnect',
+  },
+  photos: {
+    heading: 'Photos',
+    add: 'Add photos',
+    setup: 'Link photos from Immich: connect your account under ⚙ → Me.',
+    fromDay: 'Same day',
+    fromPeriod: 'From that time',
+    withPeople: 'With these people',
+    search: 'Search Immich, e.g. “school bag”',
+    searchLabel: 'Search in Immich',
+    loading: 'Looking in Immich …',
+    none: 'No photos found.',
+    pick: (name: string) => `Select ${name}`,
+    apply: (n: number) => (n === 1 ? 'Link 1 photo' : `Link ${n} photos`),
+    cancel: 'Cancel',
+    remove: (n: number) => `Remove photo ${n}`,
+    open: (n: number) => `Show photo ${n} large`,
+    close: 'Close',
+    note: 'Note in Immich',
+    noteHint: 'Adds the title and date of this entry to the description of the photos in Immich.',
+    noteText: (title: string, date: string) => `Diary: ${title} (${date})`,
+    noted: (n: number) => (n === 1 ? 'Noted in 1 photo.' : `Noted in ${n} photos.`),
+  },
   onThisDay: {
     heading: (years: number) => (years === 1 ? 'Today one year ago' : `Today ${years} years ago`),
   },
@@ -533,10 +571,12 @@ export const en = {
   settings: {
     heading: 'Services',
     hint: 'Where recordings are transcribed and classified. Empty fields use the value from the server environment, shown greyed out. Changes apply to the next entry.',
-    groups: { stt: 'Transcription (Whisper)', llm: 'Language model', gotree: 'GoTree (family tree)' } as Record<
-      string,
-      string
-    >,
+    groups: {
+      stt: 'Transcription (Whisper)',
+      llm: 'Language model',
+      gotree: 'GoTree (family tree)',
+      immich: 'Immich (photos)',
+    } as Record<string, string>,
     labels: {
       sttUrl: 'Server address',
       sttModel: 'Model',
@@ -548,7 +588,11 @@ export const en = {
       llmKey: 'API key',
       gotreeUrl: 'Address',
       gotreeToken: 'API token',
+      immichUrl: 'Address',
     } as Record<string, string>,
+    immichHint:
+      'Photos from Immich can be linked to entries. Each person enters their own Immich API key under ⚙ → Me. Immich 1.120 or later.',
+    immichOk: (version: string) => `Immich ${version} answers.`,
     gotreeHint:
       'Family entries can be sent to GoTree as stories. In GoTree, create a token under Settings → API tokens: preset “edit”, or custom with stories and media write, persons and tree read, private, and own content only. GoTree needs a version after 0.1.0.',
     gotreeOk: (version: string, persons: number) =>

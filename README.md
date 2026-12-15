@@ -70,6 +70,12 @@ recording time (`spokenAt`). Words in the text that name one day – “gestern�
 (no model), counted from the recording, and offered as the date; vague words such as “neulich” or “letzte Woche”
 are not. `PUT /api/entries/{id}` takes `"recordedAt"` (RFC 3339).
 
+**Photos.** With Immich set up, the entry page links photos from your own Immich library: from the day of a diary
+entry, from the years of a memory, of the people named in it (by the names Immich's face recognition knows), or by
+a search for what is in them. The photos stay in Immich; Tagebuch keeps their ids and fetches the images with the
+author's key, so people an entry is shared with see its photos without an Immich account. “Note in Immich” adds
+the entry's title and date to the photos' descriptions in Immich, after what is there.
+
 **Prompts and this day.** When nothing comes to mind, the recorder suggests a question to tell about: general ones
 and ones about the people you confirmed (“How did you meet Marie?”). An answered question is kept with the entry
 (`prompt`), shown on it, and handed to the model with the text. Below the recorder are your entries from the same
@@ -212,6 +218,7 @@ can download it there, so `ollama pull` is not needed.
 | Language model (`ollama` or `openai`-compatible) | `TAGEBUCH_LLM_API`, `TAGEBUCH_LLM_URL`, `TAGEBUCH_LLM_MODEL`, `TAGEBUCH_LLM_KEY` | `ollama`, `http://localhost:11434`, `qwen3.5:4b`, – |
 | Largest recording (MB) | `TAGEBUCH_MAX_UPLOAD_MB` | `200` |
 | GoTree address and API token (role `edit`) | `TAGEBUCH_GOTREE_URL`, `TAGEBUCH_GOTREE_TOKEN` | –, – (off) |
+| Immich address | `TAGEBUCH_IMMICH_URL` | – (off) |
 
 Setting `TAGEBUCH_STT_LANGUAGE` (`de`, `en`, …) when everyone speaks the same language avoids Whisper guessing
 wrong on short recordings. Do not give whisper-server a fixed `--prompt`: Tagebuch sends each author's names with
@@ -254,6 +261,24 @@ With a graphics card: `ghcr.io/speaches-ai/speaches:latest-cuda` instead of `lat
 Unshared entries become private stories in GoTree, which every editor of the tree can read; shared ones become
 family stories. Nothing is ever created among GoTree's people, and deleting an entry in Tagebuch keeps its story
 in GoTree.
+
+### Photos from Immich
+
+1. An admin enters Immich's address under ⚙ → Admin → Services → Immich (or sets `TAGEBUCH_IMMICH_URL`) and
+   presses “Test connection”. Immich 1.120 or later.
+2. Everyone who wants to link photos creates an API key in Immich under **Account settings → API keys** and enters
+   it under ⚙ → Me → Photos from Immich. Each account sees only its own library. The key is checked when saved,
+   kept on the server and never shown again.
+
+   | Permission | Why |
+   |---|---|
+   | `asset.read` | search the photos and check that a linked photo is yours |
+   | `asset.view` | show the photos |
+   | `person.read` | find the photos of the people in an entry |
+   | `user.read` | show whose library is connected |
+   | `asset.update` | optional; only for “Note in Immich” |
+
+Removing the key under ⚙ → Me keeps the links, but the photos are not shown until a key is entered again.
 
 ## Testing on a phone
 

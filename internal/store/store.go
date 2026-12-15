@@ -93,6 +93,9 @@ type Entry struct {
 	// GoTree is set once the entry was sent to GoTree. Only its owner may
 	// see it; the API drops it for everyone else.
 	GoTree *GoTreeSent `json:"gotree,omitempty"`
+	// Photos are the ids of the Immich photos linked to the entry, in the
+	// author's library.
+	Photos []string `json:"photos"`
 	// Snippet is, in search results, the text around the matched words,
 	// each between MarkStart and MarkEnd; empty when only the title,
 	// persons or places matched.
@@ -180,6 +183,7 @@ func scanEntry(row scanner) (Entry, error) {
 	e.Persons = []Person{}
 	e.Places = []string{}
 	e.Topics = []string{}
+	e.Photos = []string{}
 	return e, nil
 }
 
@@ -309,6 +313,25 @@ func (s *Store) fillDetails(ctx context.Context, list []Entry, cond string, args
 		}
 		if e := index[id]; e != nil {
 			e.Places = append(e.Places, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT entry_id, asset_id FROM entry_photos WHERE `+cond+`
+		ORDER BY entry_id, position`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var asset string
+		if err := rows.Scan(&id, &asset); err != nil {
+			return err
+		}
+		if e := index[id]; e != nil {
+			e.Photos = append(e.Photos, asset)
 		}
 	}
 	if err := rows.Err(); err != nil {

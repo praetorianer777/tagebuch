@@ -34,7 +34,10 @@ type Config struct {
 
 	// GoTreeURL and GoTreeToken (role edit) let accounts send family
 	// entries to GoTree; the hand-over is off without them.
-	GoTreeURL   string
+	GoTreeURL string
+	// ImmichURL is the Immich server whose photos accounts can link to
+	// entries, each with its own API key.
+	ImmichURL   string
 	GoTreeToken string
 }
 
@@ -63,6 +66,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		LLMModel:    get("TAGEBUCH_LLM_MODEL", "qwen3.5:4b"),
 		LLMKey:      getenv("TAGEBUCH_LLM_KEY"),
 		GoTreeURL:   getenv("TAGEBUCH_GOTREE_URL"),
+		ImmichURL:   getenv("TAGEBUCH_IMMICH_URL"),
 		GoTreeToken: getenv("TAGEBUCH_GOTREE_TOKEN"),
 	}
 	if c.LLMAPI != "ollama" && c.LLMAPI != "openai" {

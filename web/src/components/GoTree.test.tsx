@@ -52,6 +52,7 @@ const entry: Entry = {
   period: 'ABT 1940',
   places: [],
   topics: [],
+  photos: [],
   suggestedKind: 'memory',
   suggestedPeriod: 'ABT 1940',
   suggestedPlaces: [],

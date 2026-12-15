@@ -1,14 +1,15 @@
-import { Version } from '../components/Version'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type User } from '../api/client'
 import { GoTreeSelf } from '../components/GoTreeSelf'
+import { ImmichSettings } from '../components/ImmichSettings'
 import { InstallSection } from '../components/Install'
 import { KnownPeople } from '../components/KnownPeople'
 import { ModelAccuracy } from '../components/ModelAccuracy'
 import { ReminderSettings } from '../components/ReminderSettings'
 import { ServiceSettings } from '../components/ServiceSettings'
+import { Version } from '../components/Version'
 import { LanguageSelect, useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useMe } from '../lib/me'
@@ -86,6 +87,7 @@ function MeTab() {
       <LanguageSelect />
       <InstallSection />
       <ReminderSettings />
+      <ImmichSettings />
       <ChangePassword />
       <button type="button" className={secondary} onClick={() => logout.mutate()}>
         {t.account.logout}

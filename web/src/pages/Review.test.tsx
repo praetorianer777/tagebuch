@@ -34,6 +34,7 @@ const entry = (id: number, status: Entry['status']): Entry => ({
   period: '',
   places: [],
   topics: [],
+  photos: [],
   suggestedKind: '',
   suggestedPeriod: '',
   suggestedPlaces: null,

@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import type { Entry } from '../api/client'
+import { api, type Entry } from '../api/client'
 import { useI18n } from '../i18n'
 import { formatDate, formatDuration, formatPeriod, moodOf } from '../lib/labels'
 import { card } from '../lib/ui'
@@ -84,6 +84,8 @@ export function EntryCard({
     transcribed: t.card.transcribed,
     failed: t.card.failed,
   }
+  // Entries kept offline by an older version have no photos field.
+  const photos = entry.photos ?? []
   const body = (
     <>
       <div className="flex items-center justify-between gap-2 text-sm text-muted">
@@ -134,6 +136,24 @@ export function EntryCard({
         </p>
       ) : (
         entry.text && <p className="mt-1.5 line-clamp-2 text-muted">{entry.text}</p>
+      )}
+      {photos.length > 0 && (
+        <div className="mt-2 flex gap-1.5">
+          {photos.slice(0, 4).map((asset) => (
+            <img
+              key={asset}
+              src={api.photoUrl(entry.id, asset)}
+              alt=""
+              loading="lazy"
+              className="h-14 w-14 rounded-md bg-surface-2 object-cover"
+            />
+          ))}
+          {photos.length > 4 && (
+            <span className="flex h-14 w-14 items-center justify-center rounded-md bg-surface-2 text-sm text-muted">
+              +{photos.length - 4}
+            </span>
+          )}
+        </div>
       )}
     </>
   )
