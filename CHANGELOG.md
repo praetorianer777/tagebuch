@@ -8,6 +8,11 @@
   regardless of case and accents (“jurgen” finds “Jürgen”). The results show the passage around the matched words
   with them highlighted.
 
+### Changed
+
+- On a large screen an entry uses the width: the recording, title and text on the left, kind, mood, people, places
+  and topics on the right.
+
 ### Fixed
 
 - The fields of a person in an entry are labelled with what belongs in them: the mention as said in the text, the

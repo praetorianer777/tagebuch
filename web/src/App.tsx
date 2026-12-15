@@ -136,6 +136,8 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   const people = location.pathname === '/people'
   const familyPeople = people && new URLSearchParams(location.search).get('scope') === 'family'
   const journalActive = people && !familyPeople
+  // Pages with a two-column layout use the width of a large screen.
+  const wide = location.pathname.startsWith('/entry/')
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -174,7 +176,11 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
           </Link>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      <main
+        className={`mx-auto w-full flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] ${
+          wide ? 'max-w-xl lg:max-w-6xl' : 'max-w-xl'
+        }`}
+      >
         <Routes>
           <Route path="/" element={<Record />} />
           <Route path="/review" element={<Review />} />
