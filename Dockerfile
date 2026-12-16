@@ -18,7 +18,7 @@ COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /tagebuch ./cmd/tagebuch
 
-FROM alpine:3.23
+FROM alpine:3.24
 LABEL org.opencontainers.image.source=https://github.com/praetorianer777/tagebuch
 RUN apk add --no-cache tzdata ca-certificates && adduser -D -u 1000 tagebuch \
     && mkdir /data && chown tagebuch /data
