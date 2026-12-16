@@ -371,6 +371,13 @@ export const en = {
     none: 'No memories yet.',
     decade: (year: number) => `${year}s`,
     undated: 'Without a year',
+    linkGoTree: 'Pick yourself in GoTree under ⚙ → People to see how old you were.',
+    ages: (from: number, to: number) => `You were ${from} to ${to}`,
+    born: (year: number) => `Born in ${year}`,
+    youWere: (age: number, approx: boolean) => `You were ${approx ? 'about ' : ''}${age}`,
+    wasAge: (name: string, age: number, approx: boolean) => `${name} was ${approx ? 'about ' : ''}${age}`,
+    diaryYear: (year: number, n: number) =>
+      n === 1 ? `${year}: 1 diary entry recorded` : `${year}: ${n} diary entries recorded`,
   },
   questions: {
     tab: 'Questions',

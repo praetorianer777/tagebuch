@@ -2,11 +2,17 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
 ### Added
 
 - A phone with the daily reminder on is also notified when someone in the family asks you a question, and the
   notification opens the recorder to answer it. Phones that had the reminder on before show the notification
   titled “Tagebuch” until the reminder is saved again (change its time, or turn it off and on).
+
+- The timeline tells how old you were in each memory and in each decade, and in the family timeline how old the
+  author was. The birth year comes from the person you picked as yourself in GoTree. Your own timeline also shows
+  how many diary entries you recorded each year.
 
 ## [0.12.0] - 2026-12-16
 

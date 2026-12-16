@@ -63,3 +63,13 @@ func TestFitsCoversEveryRelation(t *testing.T) {
 		}
 	}
 }
+
+func TestYear(t *testing.T) {
+	for date, want := range map[string]int{
+		"12 MAR 1950": 1950, "ABT 1950": 1950, "BET 1948 AND 1950": 1948, "MAR 812": 812, "": 0, "ABT": 0,
+	} {
+		if got := Year(date); got != want {
+			t.Errorf("Year(%q) = %d, want %d", date, got, want)
+		}
+	}
+}

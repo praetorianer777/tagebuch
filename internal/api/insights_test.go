@@ -149,3 +149,15 @@ func TestPatternsEndpoints(t *testing.T) {
 		t.Fatalf("restored: %+v", p)
 	}
 }
+
+func TestDiaryYearsEndpoint(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	var years []store.YearCount
+	c.call("GET", "/api/me/years?offset=60", nil, http.StatusOK, &years)
+	if years == nil || len(years) != 0 {
+		t.Fatalf("no entries: %+v", years)
+	}
+	c.fail("GET", "/api/me/years", nil, http.StatusBadRequest, "invalid_offset")
+	c.fail("GET", "/api/me/years?offset=2000", nil, http.StatusBadRequest, "invalid_offset")
+}

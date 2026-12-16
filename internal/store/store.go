@@ -1107,6 +1107,34 @@ func (s *Store) DeleteEntry(ctx context.Context, id, userID int64) (Entry, error
 	return e, s.exec(ctx, `DELETE FROM entries WHERE id = ?`, id)
 }
 
+// YearCount is how many diary entries a user recorded in a year.
+type YearCount struct {
+	Year    int `json:"year"`
+	Entries int `json:"entries"`
+}
+
+// DiaryYears counts a user's diary entries per year, oldest year first.
+// offset is the user's offset from UTC, so New Year's Eve stays in its
+// year.
+func (s *Store) DiaryYears(ctx context.Context, userID int64, offset time.Duration) ([]YearCount, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT CAST(strftime('%Y', recorded_at, ?) AS INTEGER) AS y, count(*)
+		FROM entries WHERE user_id = ? AND kind = 'diary' GROUP BY y ORDER BY y`,
+		fmt.Sprintf("%+d minutes", int(offset.Minutes())), userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []YearCount{}
+	for rows.Next() {
+		var c YearCount
+		if err := rows.Scan(&c.Year, &c.Entries); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // Counts returns how many entries a user has per status.
 func (s *Store) Counts(ctx context.Context, userID int64) (map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT status, count(*) FROM entries WHERE user_id = ? GROUP BY status`,

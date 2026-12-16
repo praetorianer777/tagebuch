@@ -28,7 +28,9 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
 4. **Review and confirm**: correct the text, adjust mood, people, kind, period, places and topics, confirm. What
    the model proposed is kept next to the confirmed values, so how often it had to be corrected can be measured
    later. The diary and family views filter by memories, topic and place, and a timeline orders the memories by
-   the years they tell about, by decade.
+   the years they tell about, by decade. With the birth year of the GoTree person an account picked as itself, it
+   tells how old the author was; your own timeline also counts your diary entries per year
+   (`GET /api/me/years?offset=`).
 
 **Known people.** When you confirm an entry, the app remembers per account who is who: the relation and name of
 each person under the lowercased mention (“papa”, “oma gertrud”) and, if a name is set, under the name (“greta”).

@@ -45,6 +45,8 @@ type GoTreeState struct {
 type GoTreePerson struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	// BirthYear is 0 when GoTree has no birth date for them.
+	BirthYear int `json:"birthYear,omitempty"`
 }
 
 // GoTreePerson returns the account's GoTree person; ID is 0 if there is
@@ -52,14 +54,14 @@ type GoTreePerson struct {
 func (s *Store) GoTreePerson(ctx context.Context, userID int64) (GoTreePerson, error) {
 	var p GoTreePerson
 	var id sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT gotree_person_id, gotree_person_name FROM users WHERE id = ?`, userID).
-		Scan(&id, &p.Name)
+	err := s.db.QueryRowContext(ctx, `SELECT gotree_person_id, gotree_person_name, gotree_birth_year FROM users
+		WHERE id = ?`, userID).Scan(&id, &p.Name, &p.BirthYear)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
 	p.ID = id.Int64
 	if !id.Valid {
-		p.Name = ""
+		p.Name, p.BirthYear = "", 0
 	}
 	return p, err
 }
@@ -71,10 +73,10 @@ func (s *Store) SetGoTreePerson(ctx context.Context, userID int64, p GoTreePerso
 	if p.ID > 0 {
 		id = p.ID
 	} else {
-		p.Name = ""
+		p.Name, p.BirthYear = "", 0
 	}
-	return s.exec(ctx, `UPDATE users SET gotree_person_id = ?, gotree_person_name = ? WHERE id = ?`, id, p.Name,
-		userID)
+	return s.exec(ctx, `UPDATE users SET gotree_person_id = ?, gotree_person_name = ?, gotree_birth_year = ?
+		WHERE id = ?`, id, p.Name, p.BirthYear, userID)
 }
 
 // GoTreeChoices returns the GoTree persons the account picked, by choice

@@ -1,5 +1,10 @@
 package gotree
 
+import (
+	"regexp"
+	"strconv"
+)
+
 // PersonRef is a person as GoTree lists them.
 type PersonRef struct {
 	ID         int64  `json:"id"`
@@ -118,4 +123,13 @@ func Fits(relation, sex string, r Relationship) bool {
 		}
 	}
 	return false
+}
+
+var yearIn = regexp.MustCompile(`\b\d{3,4}\b`)
+
+// Year is the first year a GEDCOM date names: "12 MAR 1950" and "ABT 1950"
+// are 1950, "BET 1948 AND 1950" is 1948; 0 when it names none.
+func Year(date string) int {
+	y, _ := strconv.Atoi(yearIn.FindString(date))
+	return y
 }

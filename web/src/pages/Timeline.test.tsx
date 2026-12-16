@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entry } from '../api/client'
 import { I18nProvider } from '../i18n'
-import { timeline } from '../lib/timeline'
+import { ageAt, agesIn, items, timeline } from '../lib/timeline'
 import { Timeline } from './Timeline'
 
 function memory(id: number, period: string, title: string): Entry {
@@ -63,6 +63,32 @@ describe('timeline', () => {
   it('keeps an approximate year in the decade it names', () => {
     expect(timeline([memory(1, 'ABT 1940', 'x')])[0]?.decade).toBe(1940)
   })
+  it('places diary years among the memories, also in decades without one', () => {
+    const d = timeline(entries, [
+      { year: 2026, entries: 3 },
+      { year: 1981, entries: 1 },
+      { year: 1980, entries: 2 },
+    ])
+    expect(d.map((x) => x.decade)).toEqual([1960, 1980, 2020, null])
+    expect(items(d[1] as (typeof d)[number]).map((i) => (i.kind === 'diary' ? i.year : i.entry.title))).toEqual([
+      1980,
+      'Das Fahrrad',
+      1981,
+      'Der erste Schultag',
+    ])
+    expect(items(d[2] as (typeof d)[number])).toEqual([{ kind: 'diary', year: 2026, entries: 3 }])
+  })
+  it('tells the age in the year a memory names', () => {
+    expect(ageAt('MAY 1960', 1950)).toEqual({ age: 10, approx: false })
+    expect(ageAt('ABT 1960', 1950)).toEqual({ age: 10, approx: true })
+    expect(ageAt('BET 1962 AND 1964', 1950)).toEqual({ age: 12, approx: true })
+    expect(ageAt('1940', 1950)).toBeNull()
+    expect(ageAt('', 1950)).toBeNull()
+    expect(ageAt('1960', undefined)).toBeNull()
+    expect(agesIn(1960, 1950)).toEqual([10, 19])
+    expect(agesIn(1950, 1955)).toEqual([0, 4])
+    expect(agesIn(1940, 1955)).toBeNull()
+  })
 })
 
 describe('Timeline', () => {
@@ -75,7 +101,14 @@ describe('Timeline', () => {
       'fetch',
       vi.fn(async (url: string) => {
         urls.push(url)
-        return new Response(JSON.stringify(entries), { status: 200 })
+        const body = url.startsWith('/api/me/gotree')
+          ? { configured: true, person: { id: 4, name: 'Hilde', birthYear: 1950 } }
+          : url.startsWith('/api/me/years')
+            ? [{ year: 2026, entries: 3 }]
+            : url.startsWith('/api/members')
+              ? [{ id: 1, displayName: 'Oma Hilde', birthYear: 1930 }]
+              : entries
+        return new Response(JSON.stringify(body), { status: 200 })
       }),
     )
   })
@@ -103,15 +136,34 @@ describe('Timeline', () => {
         .map((h) => h.textContent),
     ).toEqual(['Die Hochzeit', 'Der Umzug nach Bremen'])
     expect(screen.getByRole('region', { name: 'Without a year' })).toBeInTheDocument()
-    expect(urls[0]).toContain('status=confirmed')
-    expect(urls[0]).toContain('kind=memory')
+    const list = urls.find((u) => u.startsWith('/api/entries')) ?? ''
+    expect(list).toContain('status=confirmed')
+    expect(list).toContain('kind=memory')
     expect(screen.queryByText('Oma Hilde ·', { exact: false })).not.toBeInTheDocument()
   })
 
   it('shows the family memories with their authors', async () => {
     renderAt('/timeline?scope=family')
     expect(await screen.findAllByText('Oma Hilde ·', { exact: false })).toHaveLength(5)
-    expect(urls[0]).toContain('scope=family')
+    expect(urls.find((u) => u.startsWith('/api/entries'))).toContain('scope=family')
+    expect(urls.some((u) => u.startsWith('/api/me/years'))).toBe(false)
     expect(screen.getByRole('link', { name: 'Timeline' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('tells the own age from the GoTree birth year and counts diary entries per year', async () => {
+    renderAt('/timeline')
+    expect(await screen.findByText('You were 10 to 19')).toBeInTheDocument()
+    const sixties = screen.getByRole('region', { name: '1960s' })
+    expect(within(sixties).getByText('You were 10')).toBeInTheDocument()
+    expect(within(sixties).getByText('You were about 12')).toBeInTheDocument()
+    expect(
+      within(await screen.findByRole('region', { name: '2020s' })).getByText('2026: 3 diary entries recorded'),
+    ).toBeInTheDocument()
+  })
+
+  it('tells how old the author was in family memories', async () => {
+    renderAt('/timeline?scope=family')
+    expect(await screen.findByText('Oma Hilde was 30')).toBeInTheDocument()
+    expect(screen.queryByText(/You were/)).not.toBeInTheDocument()
   })
 })

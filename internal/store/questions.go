@@ -11,6 +11,9 @@ import (
 type Member struct {
 	ID          int64  `json:"id"`
 	DisplayName string `json:"displayName"`
+	// BirthYear comes from the GoTree person the account picked as itself;
+	// 0 when unknown.
+	BirthYear int `json:"birthYear,omitempty"`
 }
 
 // Question is one account asking another to tell about something.
@@ -38,7 +41,7 @@ type Questions struct {
 
 // Members lists every account but the given one.
 func (s *Store) Members(ctx context.Context, userID int64) ([]Member, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, display_name FROM users WHERE id <> ?
+	rows, err := s.db.QueryContext(ctx, `SELECT id, display_name, gotree_birth_year FROM users WHERE id <> ?
 		ORDER BY display_name COLLATE NOCASE`, userID)
 	if err != nil {
 		return nil, err
@@ -47,7 +50,7 @@ func (s *Store) Members(ctx context.Context, userID int64) ([]Member, error) {
 	list := []Member{}
 	for rows.Next() {
 		var m Member
-		if err := rows.Scan(&m.ID, &m.DisplayName); err != nil {
+		if err := rows.Scan(&m.ID, &m.DisplayName, &m.BirthYear); err != nil {
 			return nil, err
 		}
 		list = append(list, m)

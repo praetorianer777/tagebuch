@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/me/reviews/{week}", s.requestReview)
 			r.Get("/me/moods", s.moods)
 			r.Get("/me/patterns", s.patterns)
+			r.Get("/me/years", s.diaryYears)
 			r.Post("/me/patterns/dismissed", s.dismissPattern)
 			r.Delete("/me/patterns/dismissed", s.restorePatterns)
 			r.Get("/me/immich", s.myImmich)
