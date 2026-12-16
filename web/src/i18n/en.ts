@@ -357,6 +357,15 @@ export const en = {
     noneShared: 'Nobody has shared anything yet.',
     none: 'No confirmed entries yet.',
   },
+  timeline: {
+    tab: 'Timeline',
+    heading: 'Timeline',
+    hint: 'Your memories in the order of the years they tell about. Record a memory and give it a time to place it here.',
+    familyHint: 'The memories the family shared, in the order of the years they tell about.',
+    none: 'No memories yet.',
+    decade: (year: number) => `${year}s`,
+    undated: 'Without a year',
+  },
   people: {
     heading: 'People',
     entries: 'Entries',

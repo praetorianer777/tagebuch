@@ -4,21 +4,22 @@ import { useEffect } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
 import { Icon, type IconName } from './components/Icon'
-import { useI18n } from './i18n'
 import { Version } from './components/Version'
-import { withTimeout } from './lib/timeout'
+import { useI18n } from './i18n'
 import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
+import { withTimeout } from './lib/timeout'
 import { pageTitle, primary } from './lib/ui'
 import { flushPending } from './lib/uploads'
 import { Account } from './pages/Account'
 import { EntryPage } from './pages/EntryPage'
+import { Insights } from './pages/Insights'
 import { Journal } from './pages/Journal'
 import { Login } from './pages/Login'
-import { Insights } from './pages/Insights'
 import { People } from './pages/People'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
+import { Timeline } from './pages/Timeline'
 
 const AUTH_TIMEOUT_MS = 8000
 
@@ -134,9 +135,9 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   }, [qc, me.id])
 
   const location = useLocation()
-  const people = location.pathname === '/people'
-  const familyPeople = people && new URLSearchParams(location.search).get('scope') === 'family'
-  const journalActive = (people && !familyPeople) || location.pathname === '/insights'
+  const tab = location.pathname === '/people' || location.pathname === '/timeline'
+  const familyTab = tab && new URLSearchParams(location.search).get('scope') === 'family'
+  const journalActive = (tab && !familyTab) || location.pathname === '/insights'
   // Pages with a two-column layout use the width of a large screen.
   const wide = location.pathname.startsWith('/entry/') || location.pathname === '/insights'
 
@@ -190,6 +191,7 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
           <Route path="/journal" element={<Journal scope="mine" />} />
           <Route path="/family" element={<Journal scope="family" />} />
           <Route path="/people" element={<People />} />
+          <Route path="/timeline" element={<Timeline />} />
           <Route path="/insights" element={<Insights />} />
           <Route path="/entry/:id" element={<EntryPage />} />
           <Route path="/account" element={<Account />} />
@@ -210,7 +212,7 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
             extra={toReview > 0 ? t.app.open(toReview) : undefined}
           />
           <NavItem to="/journal" icon="book" label={t.app.journal} alsoActive={journalActive} />
-          <NavItem to="/family" icon="family" label={t.app.family} alsoActive={familyPeople} />
+          <NavItem to="/family" icon="family" label={t.app.family} alsoActive={familyTab} />
         </div>
       </nav>
     </div>

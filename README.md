@@ -27,7 +27,8 @@ A spoken diary: record on your phone, the server transcribes and classifies, you
    `pattern` may return other date forms; those are dropped and the period stays empty.
 4. **Review and confirm**: correct the text, adjust mood, people, kind, period, places and topics, confirm. What
    the model proposed is kept next to the confirmed values, so how often it had to be corrected can be measured
-   later. The diary and family views filter by memories, topic and place.
+   later. The diary and family views filter by memories, topic and place, and a timeline orders the memories by
+   the years they tell about, by decade.
 
 **Known people.** When you confirm an entry, the app remembers per account who is who: the relation and name of
 each person under the lowercased mention (“papa”, “oma gertrud”) and, if a name is set, under the name (“greta”).
