@@ -47,7 +47,7 @@ func publicHost(endpoint string) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	return host != "" && host != "localhost" && !strings.HasSuffix(host, ".localhost") && net.ParseIP(host) == nil
+	return u.Scheme == "https" && host != "" && host != "localhost" && !strings.HasSuffix(host, ".localhost") && net.ParseIP(host) == nil
 }
 
 func (s *Server) putReminder(w http.ResponseWriter, r *http.Request) {

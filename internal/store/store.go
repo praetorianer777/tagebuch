@@ -458,6 +458,10 @@ func (f Filter) where() (string, []any, error) {
 		cond := `(lower(name) = lower(?) OR lower(mention) = lower(?))`
 		args = append(args, p, p)
 		if f.Relation != "" {
+			// A person as the people list groups them, by name or else
+			// mention, so the page shows what a correction changes.
+			cond = `lower(CASE WHEN name <> '' THEN name ELSE mention END) = lower(?)`
+			args = args[:len(args)-1]
 			if !kin.Valid(f.Relation) {
 				return "", nil, invalid("unknown_relation", map[string]any{"relation": f.Relation},
 					"unknown relation %q", f.Relation)

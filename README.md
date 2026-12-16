@@ -184,6 +184,10 @@ docker compose exec tagebuch tagebuch reset-password <username>
 
 prints a new random password for that account and logs out all its devices.
 
+Password checks are limited: five tries per account, then one every 20 seconds (a right password gives its try
+back), and 20 a second for all accounts together; beyond that the login and the password change answer 429. The
+limits live in memory and start over when the server restarts.
+
 **HTTPS:** phones only allow the microphone on HTTPS pages. Three ways to get there:
 
 - The bundled Caddy, for a domain that points at the server with ports 80 and 443 open to the internet: in

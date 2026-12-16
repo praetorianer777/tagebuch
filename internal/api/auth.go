@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/praetorianer777/tagebuch/internal/store"
@@ -42,13 +45,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	key := "login:" + strings.ToLower(strings.TrimSpace(in.Username))
+	if !s.attempt(w, key) {
+		return
+	}
 	u, err := s.Store.Authenticate(r.Context(), in.Username, in.Password)
 	if errors.Is(err, store.ErrNotFound) {
-		// Failures are serialized and slowed down, which limits guessing to
-		// about one password per second no matter how many clients try.
-		s.loginMu.Lock()
-		time.Sleep(time.Second)
-		s.loginMu.Unlock()
 		writeError(w, http.StatusUnauthorized, "wrong_credentials", "wrong username or password")
 		return
 	}
@@ -56,6 +58,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, 0, nil, err)
 		return
 	}
+	s.attempts.give(key, s.now())
 	token, err := s.Store.CreateSession(r.Context(), u.ID)
 	if err != nil {
 		s.respond(w, 0, nil, err)
@@ -91,7 +94,16 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	// Someone holding a session must not be able to guess the current
+	// password faster than at the login.
+	key := "password:" + strconv.FormatInt(userFrom(r).ID, 10)
+	if !s.attempt(w, key) {
+		return
+	}
 	err := s.Store.ChangePassword(r.Context(), userFrom(r).ID, in.Current, in.New, currentToken(r))
+	if err == nil {
+		s.attempts.give(key, s.now())
+	}
 	s.respond(w, http.StatusOK, map[string]bool{"changed": err == nil}, err)
 }
 
@@ -141,4 +153,23 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		s.Log.Info("account deleted", "user", id, "entries", len(entries), "by", userFrom(r).Username)
 	}
 	s.respond(w, http.StatusOK, map[string]int{"deletedEntries": len(entries)}, err)
+}
+
+// attempt takes a token for one password check under key; when none is
+// left it answers 429 and returns false.
+func (s *Server) attempt(w http.ResponseWriter, key string) bool {
+	now := s.now()
+	for _, l := range []struct {
+		limiter *limiter
+		key     string
+	}{{s.anyAttempt, "*"}, {s.attempts, key}} {
+		if ok, wait := l.limiter.take(l.key, now); !ok {
+			secs := int(math.Ceil(wait.Seconds()))
+			w.Header().Set("Retry-After", strconv.Itoa(secs))
+			writeJSON(w, http.StatusTooManyRequests, errorBody{Error: "too many attempts, try again later",
+				Code: "too_many_attempts", Params: map[string]any{"seconds": secs}})
+			return false
+		}
+	}
+	return true
 }

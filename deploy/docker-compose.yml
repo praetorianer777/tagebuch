@@ -6,6 +6,8 @@
 # Phones only allow the microphone on HTTPS pages: add https to
 # COMPOSE_PROFILES and set TAGEBUCH_DOMAIN for the bundled Caddy, or put your
 # own reverse proxy with HTTPS in front of port 8093.
+# Port 8093 is then still reachable without HTTPS; TAGEBUCH_PORT=127.0.0.1:8093
+# in .env keeps it on this host for the proxy only.
 services:
   tagebuch:
     image: ghcr.io/praetorianer777/tagebuch:latest

@@ -203,6 +203,12 @@ func TestImmichPhotos(t *testing.T) {
 	if code, body := o.get(path + "/photos/p1?size=preview"); code != http.StatusOK || body != "WEBP:p1:preview" {
 		t.Fatalf("entry photo: %d %s", code, body)
 	}
+	if res, err := o.http.Get(e.srv.URL + path + "/photos/p1"); err != nil ||
+		res.Header.Get("Cache-Control") != "private, no-store" {
+		t.Errorf("entry photo kept in the browser cache: %v %v", err, res.Header)
+	} else {
+		res.Body.Close()
+	}
 	if code, body := o.get(path + "/photos/p3"); code == http.StatusOK || strings.Contains(body, "script") {
 		t.Fatalf("not an image: %d %s", code, body)
 	}

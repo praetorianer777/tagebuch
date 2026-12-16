@@ -187,7 +187,10 @@ export function Person() {
 
       {others.length > 0 && <Shared name={name} entries={others} />}
 
-      {scope === 'mine' && entries.length > 0 && <Correct name={name} relation={relation} />}
+      {/* Keyed by the person: the page stays mounted when a link opens another person, and the form must not keep the previous one's name. */}
+      {scope === 'mine' && entries.length > 0 && (
+        <Correct key={`${name}/${relation}`} name={name} relation={relation} />
+      )}
     </section>
   )
 }

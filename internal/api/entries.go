@@ -87,8 +87,23 @@ func (s *Server) correctPerson(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	n, err := s.Store.CorrectPerson(r.Context(), userFrom(r).ID, in)
-	s.respond(w, http.StatusOK, map[string]int{"changed": n}, err)
+	ids, err := s.Store.CorrectPerson(r.Context(), userFrom(r).ID, in)
+	if err != nil {
+		s.respond(w, 0, nil, err)
+		return
+	}
+	// The journal files of confirmed entries carry the persons too.
+	for _, id := range ids {
+		e, err := s.Store.Entry(r.Context(), id)
+		if err == nil && e.Status == store.StatusConfirmed {
+			err = s.Archive.WriteMarkdown(e)
+		}
+		if err != nil {
+			s.respond(w, 0, nil, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"changed": len(ids)})
 }
 
 func (s *Server) getEntry(w http.ResponseWriter, r *http.Request) {
@@ -231,8 +246,9 @@ func (s *Server) uploadFailed(w http.ResponseWriter, err error, savedAudio strin
 	case errors.As(err, &coded):
 		writeCoded(w, http.StatusBadRequest, coded)
 	default:
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "upload failed: " + err.Error(), Code: "upload_failed",
-			Params: map[string]any{"detail": err.Error()}})
+		// The cause can name server paths; it goes to the log only.
+		s.Log.Warn("upload failed", "err", err)
+		writeError(w, http.StatusBadRequest, "upload_failed", "upload failed")
 	}
 }
 

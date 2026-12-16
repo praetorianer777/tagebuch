@@ -1113,7 +1113,7 @@ func TestGroups(t *testing.T) {
 }
 
 func TestCorrectPersonEndpoint(t *testing.T) {
-	_, admin, o := omaConfirms(t)
+	e, admin, o := omaConfirms(t)
 	var list []store.Entry
 	o.call("GET", "/api/entries?person=greta&relation=daughter", nil, http.StatusOK, &list)
 	if len(list) != 1 {
@@ -1141,6 +1141,43 @@ func TestCorrectPersonEndpoint(t *testing.T) {
 	if len(list) != 1 {
 		t.Fatalf("after renaming: %d", len(list))
 	}
+	md, err := filepath.Glob(filepath.Join(e.root, "oma", "*", "*.md"))
+	if err != nil || len(md) != 1 {
+		t.Fatalf("markdown files: %v %v", md, err)
+	}
+	if b, _ := os.ReadFile(md[0]); !strings.Contains(string(b), "Margarete") {
+		t.Errorf("journal file not rewritten:\n%s", b)
+	}
 	in.NewName = ""
 	o.fail("PUT", "/api/persons", in, http.StatusBadRequest, "person_name")
+}
+
+func TestPasswordGuessingIsLimited(t *testing.T) {
+	e := newEnv(t)
+	admin := e.login("admin", "geheim123")
+	c := e.client()
+	wrong := map[string]string{"username": "Admin", "password": "falsch123"}
+	for range 4 {
+		c.fail("POST", "/api/auth/login", wrong, http.StatusUnauthorized, "wrong_credentials")
+	}
+	// A right password gives its token back, so the owner is not punished
+	// for typos before it.
+	e.login("admin", "geheim123")
+	c.fail("POST", "/api/auth/login", wrong, http.StatusUnauthorized, "wrong_credentials")
+	got := c.fail("POST", "/api/auth/login", wrong, http.StatusTooManyRequests, "too_many_attempts")
+	if got.Params["seconds"] == nil {
+		t.Errorf("no wait: %+v", got)
+	}
+	c.fail("POST", "/api/auth/login", map[string]string{"username": "admin", "password": "geheim123"},
+		http.StatusTooManyRequests, "too_many_attempts")
+	// Other accounts are not locked by guesses at this one.
+	c.fail("POST", "/api/auth/login", map[string]string{"username": "oma", "password": "x"},
+		http.StatusUnauthorized, "wrong_credentials")
+
+	for range 5 {
+		admin.fail("PUT", "/api/me/password", map[string]string{"current": "falsch123", "new": "neu12345"},
+			http.StatusBadRequest, "wrong_current_password")
+	}
+	admin.fail("PUT", "/api/me/password", map[string]string{"current": "geheim123", "new": "neu12345"},
+		http.StatusTooManyRequests, "too_many_attempts")
 }

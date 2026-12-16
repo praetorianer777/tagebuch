@@ -146,4 +146,18 @@ describe('Person', () => {
     expect(screen.queryByRole('link', { name: 'Tell about Paul' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: /What the family tells/ })).not.toBeInTheDocument()
   })
+
+  it('does not keep the previous person in the correction form', async () => {
+    renderAt('/person?name=Paul&relation=son')
+    fireEvent.click(await screen.findByRole('link', { name: 'Greta · 2' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Greta' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByText('Correct name or relation'))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Greta')
+    // Paul's entries are cached, so the page does not pass through loading.
+    fireEvent.click(screen.getByRole('link', { name: 'Paul · 3' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Paul' })).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Correct name or relation'))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Paul')
+    expect(screen.getByRole('combobox', { name: 'Relation' })).toHaveValue('son')
+  })
 })
