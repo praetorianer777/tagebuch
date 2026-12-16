@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
 ### Added
 
 - A phone with the daily reminder on is also notified when someone in the family asks you a question, and the
