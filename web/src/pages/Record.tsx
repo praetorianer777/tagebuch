@@ -42,9 +42,17 @@ export function Record() {
   const received = family.data?.received ?? []
   const open = received.filter((q) => !q.answered && !q.declined)
   const asked = open[0]
-  // The questions page links here with ?question= to answer one.
+  // The questions page links here with ?question= to answer one, the
+  // review's hints with ?prompt= to tell about something.
   const [params, setParams] = useSearchParams()
   const chosen = params.get('question')
+  const suggested = params.get('prompt')
+  useEffect(() => {
+    if (suggested) {
+      setAnswering({ text: suggested.slice(0, 300) })
+      setParams({}, { replace: true })
+    }
+  }, [suggested, setParams])
   useEffect(() => {
     if (!chosen) return
     const q = received.find((x) => String(x.id) === chosen)

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
+### Added
+
+- The review tab points out patterns in your entries: decades you have not told about yet, people and topics that
+  are clearly more positive or negative, a change of mood, someone who has not come up for weeks, weekdays and the
+  time of day you record. Hints can be hidden, and the “not mentioned for weeks” kind turned off.
+
 ### Fixed
 
 - Someone known as a son or daughter no longer shows up a second time as “child” after being named in a group
