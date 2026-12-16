@@ -404,6 +404,11 @@ type Filter struct {
 	// Person keeps entries mentioning someone with this name or mention,
 	// ignoring case.
 	Person string
+	// Relation narrows Person to this relation. In the own entries it also
+	// keeps the more general relations the same person may be listed under
+	// (a son also as child); in the family's, relations are each author's
+	// own and must match.
+	Relation string
 	// Kind keeps diary entries or memories.
 	Kind string
 	// Topic keeps entries with this topic.
@@ -450,9 +455,23 @@ func (f Filter) where() (string, []any, error) {
 		args = append(args, m)
 	}
 	if p := strings.TrimSpace(f.Person); p != "" {
-		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE lower(name) = lower(?)
-			OR lower(mention) = lower(?))`)
+		cond := `(lower(name) = lower(?) OR lower(mention) = lower(?))`
 		args = append(args, p, p)
+		if f.Relation != "" {
+			if !kin.Valid(f.Relation) {
+				return "", nil, invalid("unknown_relation", map[string]any{"relation": f.Relation},
+					"unknown relation %q", f.Relation)
+			}
+			rels := []string{f.Relation}
+			if !f.SharedOnly {
+				rels = kin.Covered(f.Relation)
+			}
+			cond += ` AND relation IN (?` + strings.Repeat(",?", len(rels)-1) + `)`
+			for _, r := range rels {
+				args = append(args, r)
+			}
+		}
+		where = append(where, `e.id IN (SELECT entry_id FROM entry_persons WHERE `+cond+`)`)
 	}
 	if f.Kind != "" {
 		if !category.ValidKind(f.Kind) {

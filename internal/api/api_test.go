@@ -1111,3 +1111,36 @@ func TestGroups(t *testing.T) {
 		t.Fatalf("after deleting: %+v", list)
 	}
 }
+
+func TestCorrectPersonEndpoint(t *testing.T) {
+	_, admin, o := omaConfirms(t)
+	var list []store.Entry
+	o.call("GET", "/api/entries?person=greta&relation=daughter", nil, http.StatusOK, &list)
+	if len(list) != 1 {
+		t.Fatalf("greta as daughter: %d", len(list))
+	}
+	o.call("GET", "/api/entries?person=greta&relation=son", nil, http.StatusOK, &list)
+	if len(list) != 0 {
+		t.Fatalf("greta as son: %d", len(list))
+	}
+	o.fail("GET", "/api/entries?person=greta&relation=tochter", nil, http.StatusBadRequest, "unknown_relation")
+
+	var res struct {
+		Changed int `json:"changed"`
+	}
+	in := store.PersonCorrection{Name: "Greta", Relation: "daughter", NewName: "Margarete", NewRelation: "daughter"}
+	admin.call("PUT", "/api/persons", in, http.StatusOK, &res)
+	if res.Changed != 0 {
+		t.Fatalf("admin changed oma's entries: %d", res.Changed)
+	}
+	o.call("PUT", "/api/persons", in, http.StatusOK, &res)
+	if res.Changed != 1 {
+		t.Fatalf("changed: %d", res.Changed)
+	}
+	o.call("GET", "/api/entries?person=margarete&relation=daughter", nil, http.StatusOK, &list)
+	if len(list) != 1 {
+		t.Fatalf("after renaming: %d", len(list))
+	}
+	in.NewName = ""
+	o.fail("PUT", "/api/persons", in, http.StatusBadRequest, "person_name")
+}

@@ -179,3 +179,15 @@ func NameOf(mention string) string {
 	}
 	return strings.Join(name, " ")
 }
+
+// Covered is r and every relation it refines: the relations under which one
+// author may have listed the same person.
+func Covered(r string) []string {
+	out := []string{r}
+	for _, g := range Relations {
+		if Refines(r, g) {
+			out = append(out, g)
+		}
+	}
+	return out
+}

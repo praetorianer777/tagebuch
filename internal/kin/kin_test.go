@@ -1,6 +1,9 @@
 package kin
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestRelationOf(t *testing.T) {
 	cases := map[string]string{
@@ -100,6 +103,20 @@ func TestRefines(t *testing.T) {
 	} {
 		if got := Refines(c.specific, c.general); got != c.want {
 			t.Errorf("Refines(%q, %q) = %v", c.specific, c.general, got)
+		}
+	}
+}
+
+func TestCovered(t *testing.T) {
+	for r, want := range map[string][]string{
+		"son":     {"son", "child", "other", Unknown},
+		"child":   {"child", "other", Unknown},
+		"other":   {"other", Unknown},
+		Unknown:   {Unknown},
+		"partner": {"partner", "other", Unknown},
+	} {
+		if got := Covered(r); !slices.Equal(got, want) {
+			t.Errorf("Covered(%s) = %v, want %v", r, got, want)
 		}
 	}
 }

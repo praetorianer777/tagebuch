@@ -41,6 +41,12 @@ model's own proposal (before the memory) is kept as the suggestion, so the stati
 not the memory. The account page lists the remembered people; remove one that is wrong. “Download my diary”
 includes them as `people.json`.
 
+**A page per person.** The people list opens a page for each person: their entries (memories by decade, diary
+newest first), the mood of those entries, who, where and which topics come up with them, and what others in the
+family shared about them. From there you can tell about them, ask them a question if they have an account, and
+correct their name or relation in all your entries at once, also where a group listed them only as a child
+(`GET /api/entries?person=&relation=`, `PUT /api/persons`).
+
 **Groups.** A mention of several people (“die Kinder”, “Oma und Opa”, “the kids”) first becomes one person.
 “Split into people” on that row (offered on rows without a name) picks who it stands for – known people as buttons, others by name and relation –
 and replaces the row by one per person. The new rows keep the mention, so the entry still says how they were

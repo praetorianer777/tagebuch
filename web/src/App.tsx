@@ -17,6 +17,7 @@ import { Insights } from './pages/Insights'
 import { Journal } from './pages/Journal'
 import { Login } from './pages/Login'
 import { People } from './pages/People'
+import { Person } from './pages/Person'
 import { Questions } from './pages/Questions'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
@@ -136,7 +137,7 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   }, [qc, me.id])
 
   const location = useLocation()
-  const tab = location.pathname === '/people' || location.pathname === '/timeline'
+  const tab = ['/people', '/person', '/timeline'].includes(location.pathname)
   const familyTab = tab && new URLSearchParams(location.search).get('scope') === 'family'
   const journalActive = (tab && !familyTab) || location.pathname === '/insights'
   // Pages with a two-column layout use the width of a large screen.
@@ -192,6 +193,7 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
           <Route path="/journal" element={<Journal scope="mine" />} />
           <Route path="/family" element={<Journal scope="family" />} />
           <Route path="/people" element={<People />} />
+          <Route path="/person" element={<Person />} />
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/insights" element={<Insights />} />
           <Route path="/questions" element={<Questions />} />

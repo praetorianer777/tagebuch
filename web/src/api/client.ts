@@ -518,6 +518,8 @@ export const api = {
     request<{ counts: Record<Status, number> }>('GET', '/api/status', undefined, signal),
   entries: (params: Record<string, string>, signal?: AbortSignal) =>
     request<Entry[]>('GET', `/api/entries?${new URLSearchParams(params)}`, undefined, signal),
+  correctPerson: (c: { name: string; relation: string; newName: string; newRelation: string }) =>
+    request<{ changed: number }>('PUT', '/api/persons', c),
   persons: (scope: Scope, signal?: AbortSignal) =>
     request<PersonCount[]>('GET', `/api/persons?scope=${scope}`, undefined, signal),
   entry: (id: number, signal?: AbortSignal) => request<Entry>('GET', `/api/entries/${id}`, undefined, signal),

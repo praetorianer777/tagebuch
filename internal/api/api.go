@@ -107,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/entries/{id}/photos/note", s.noteInImmich)
 			r.Get("/entries/{id}/photos/{asset}", s.entryPhoto)
 			r.Get("/persons", s.listPersons)
+			r.Put("/persons", s.correctPerson)
 			r.Get("/members", s.members)
 			r.Get("/questions", s.listQuestions)
 			r.Post("/questions", s.ask)

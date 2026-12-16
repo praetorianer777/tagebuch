@@ -19,8 +19,8 @@ import {
   maxTopics,
   moodOf,
   moods,
-  personLink,
   personName,
+  personPage,
   placeLink,
   relationLabel,
   relations,
@@ -324,7 +324,7 @@ function EntryForm({ entry }: { entry: Entry }) {
                   </label>
                   {confirmed && !dirty && personName(p) && (
                     <Link
-                      to={personLink('mine', personName(p))}
+                      to={personPage('mine', personName(p), p.relation)}
                       className={`${textButton} -ml-2 justify-self-start text-accent @md:col-span-3`}
                     >
                       {t.people.entriesWith(personName(p))}
@@ -493,7 +493,7 @@ function SharedEntry({ entry }: { entry: Entry }) {
               {entry.persons.map((p) => (
                 <li key={`${p.mention}-${p.relation}`}>
                   <Link
-                    to={personLink('family', personName(p))}
+                    to={personPage('family', personName(p), p.relation)}
                     title={t.people.entriesWith(personName(p))}
                     className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-1 underline-offset-4"
                   >
