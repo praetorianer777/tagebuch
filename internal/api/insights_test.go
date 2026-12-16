@@ -127,3 +127,25 @@ func TestMoodsAndReviews(t *testing.T) {
 		t.Fatalf("reviews: %+v", list)
 	}
 }
+
+func TestPatternsEndpoints(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", "geheim123")
+	c.fail("GET", "/api/me/patterns", nil, http.StatusBadRequest, "invalid_offset")
+	var p store.Patterns
+	c.call("GET", "/api/me/patterns?offset=60", nil, http.StatusOK, &p)
+	if len(p.Patterns) != 0 || p.Dismissed != 0 {
+		t.Fatalf("empty diary: %+v", p)
+	}
+	c.fail("POST", "/api/me/patterns/dismissed", map[string]string{"key": ""}, http.StatusBadRequest, "invalid_pattern")
+	c.call("POST", "/api/me/patterns/dismissed", map[string]string{"key": "kind:absent"}, http.StatusOK, nil)
+	c.call("GET", "/api/me/patterns?offset=60", nil, http.StatusOK, &p)
+	if p.Dismissed != 1 {
+		t.Fatalf("dismissed: %+v", p)
+	}
+	c.call("DELETE", "/api/me/patterns/dismissed", nil, http.StatusOK, nil)
+	c.call("GET", "/api/me/patterns?offset=60", nil, http.StatusOK, &p)
+	if p.Dismissed != 0 {
+		t.Fatalf("restored: %+v", p)
+	}
+}

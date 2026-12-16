@@ -52,6 +52,19 @@ export interface KnownPerson {
   updatedAt: string
 }
 
+/** A hint about the user's own entries; the app words it from kind and params. */
+export interface Pattern {
+  key: string
+  kind: 'decade_gap' | 'person_mood' | 'topic_mood' | 'mood_change' | 'absent' | 'weekday_mood' | 'time_of_day'
+  params: Record<string, string | number>
+}
+
+export interface Patterns {
+  patterns: Pattern[]
+  /** How many hints, or kinds of hints, were dismissed. */
+  dismissed: number
+}
+
 /** Another account of the family. */
 export interface Member {
   id: number
@@ -517,6 +530,10 @@ export const api = {
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
+  patterns: (signal?: AbortSignal) =>
+    request<Patterns>('GET', `/api/me/patterns?offset=${-new Date().getTimezoneOffset()}`, undefined, signal),
+  dismissPattern: (key: string) => request<{ dismissed: boolean }>('POST', '/api/me/patterns/dismissed', { key }),
+  restorePatterns: () => request<{ restored: boolean }>('DELETE', '/api/me/patterns/dismissed'),
   members: (signal?: AbortSignal) => request<Member[]>('GET', '/api/members', undefined, signal),
   questions: (signal?: AbortSignal) => request<Questions>('GET', '/api/questions', undefined, signal),
   ask: (to: number, text: string) => request<Question>('POST', '/api/questions', { to, text }),

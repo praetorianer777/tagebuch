@@ -16,6 +16,8 @@ export const en = {
     language: 'Language',
   },
   errors: {
+    invalid_pattern: 'This hint cannot be hidden.',
+    invalid_offset: 'The time zone is missing.',
     question_empty: 'Write a question first.',
     question_self: 'Ask someone else.',
     question_to: 'This account does not exist any more.',
@@ -399,6 +401,34 @@ export const en = {
     answering: (name: string) => `You are answering ${name}’s question:`,
     askedBy: (name: string) => `Question from ${name}`,
     shareHint: (name: string) => `Share the entry with the family so that ${name} can read your answer.`,
+  },
+  patterns: {
+    heading: 'Noticed',
+    hint: 'Counted from your confirmed entries; only you see this.',
+    mood: { positive: 'positive', negative: 'negative' } as Record<string, string>,
+    part: {
+      morning: 'in the morning',
+      afternoon: 'in the afternoon',
+      evening: 'in the evening',
+      night: 'at night',
+    } as Record<string, string>,
+    decadeGap: (decade: number) => `You have not told anything about the ${decade}s yet.`,
+    decadePrompt: (decade: number) => `What did you experience in the ${decade}s?`,
+    tell: 'Tell about it',
+    personMood: (name: string, percent: number, mood: string, count: number) =>
+      `Entries with ${name} are ${percent} % ${mood} (${count} entries).`,
+    topicMood: (topic: string, percent: number, mood: string, count: number) =>
+      `Entries about “${topic}” are ${percent} % ${mood} (${count} entries).`,
+    weekdayMood: (weekday: string, percent: number, mood: string, count: number) =>
+      `Your entries on ${weekday} are ${percent} % ${mood} (${count} entries).`,
+    moodChange: (recent: number, before: number, mood: string) =>
+      `In the last 30 days ${recent} % of your entries were ${mood}, in the three months before ${before} %.`,
+    timeOfDay: (part: string, percent: number) => `You mostly record ${part} (${percent} %).`,
+    absent: (name: string, weeks: number) => `${name} has not come up in your diary for ${weeks} weeks.`,
+    show: 'Show entries',
+    dismiss: 'Hide',
+    noMore: 'No more hints like this',
+    restore: (n: number) => plural(n, 'Show 1 hidden hint again', 'Show # hidden hints again'),
   },
   people: {
     heading: 'People',

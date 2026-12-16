@@ -50,3 +50,29 @@ func (s *Server) moods(w http.ResponseWriter, r *http.Request) {
 	st, err := s.Store.MoodStats(r.Context(), userFrom(r).ID, from.Add(-shift), to.AddDate(0, 0, 1).Add(-shift), offset)
 	s.respond(w, http.StatusOK, st, err)
 }
+
+func (s *Server) patterns(w http.ResponseWriter, r *http.Request) {
+	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+	if err != nil || offset < -16*60 || offset > 16*60 {
+		writeError(w, http.StatusBadRequest, "invalid_offset", "want offset in minutes")
+		return
+	}
+	p, err := s.Store.Patterns(r.Context(), userFrom(r).ID, time.Duration(offset)*time.Minute)
+	s.respond(w, http.StatusOK, p, err)
+}
+
+func (s *Server) dismissPattern(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	err := s.Store.DismissPattern(r.Context(), userFrom(r).ID, in.Key)
+	s.respond(w, http.StatusOK, map[string]bool{"dismissed": err == nil}, err)
+}
+
+func (s *Server) restorePatterns(w http.ResponseWriter, r *http.Request) {
+	err := s.Store.RestorePatterns(r.Context(), userFrom(r).ID)
+	s.respond(w, http.StatusOK, map[string]bool{"restored": err == nil}, err)
+}

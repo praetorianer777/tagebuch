@@ -140,4 +140,9 @@ describe('Record', () => {
     expect(await screen.findByText(/No idea what to say/)).toBeInTheDocument()
     expect(screen.queryByText('Oma Hilde asks')).not.toBeInTheDocument()
   })
+
+  it('starts telling about a hint from the review', async () => {
+    renderRecord('/?prompt=What+did+you+experience+in+the+1970s%3F')
+    expect(await screen.findByRole('heading', { name: 'What did you experience in the 1970s?' })).toBeInTheDocument()
+  })
 })

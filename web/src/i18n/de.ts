@@ -16,6 +16,8 @@ export const de: Messages = {
     language: 'Sprache',
   },
   errors: {
+    invalid_pattern: 'Dieser Hinweis lässt sich nicht ausblenden.',
+    invalid_offset: 'Die Zeitzone fehlt.',
     question_empty: 'Schreib zuerst eine Frage.',
     question_self: 'Frag jemand anderen.',
     question_to: 'Dieses Konto gibt es nicht mehr.',
@@ -405,6 +407,30 @@ export const de: Messages = {
     answering: (name: string) => `Du beantwortest die Frage von ${name}:`,
     askedBy: (name: string) => `Frage von ${name}`,
     shareHint: (name: string) => `Gib den Eintrag für die Familie frei, damit ${name} deine Antwort lesen kann.`,
+  },
+  patterns: {
+    heading: 'Aufgefallen',
+    hint: 'Aus deinen bestätigten Einträgen gezählt; das siehst nur du.',
+    mood: { positive: 'positiv', negative: 'negativ' },
+    part: { morning: 'morgens', afternoon: 'nachmittags', evening: 'abends', night: 'nachts' },
+    decadeGap: (decade: number) => `Aus den ${decade}ern hast du noch nichts erzählt.`,
+    decadePrompt: (decade: number) => `Was hast du in den ${decade}ern erlebt?`,
+    tell: 'Davon erzählen',
+    personMood: (name: string, percent: number, mood: string, count: number) =>
+      `Einträge mit ${name} sind zu ${percent} % ${mood} (${count} Einträge).`,
+    topicMood: (topic: string, percent: number, mood: string, count: number) =>
+      `Einträge zum Thema „${topic}“ sind zu ${percent} % ${mood} (${count} Einträge).`,
+    weekdayMood: (weekday: string, percent: number, mood: string, count: number) =>
+      `Deine Einträge am ${weekday} sind zu ${percent} % ${mood} (${count} Einträge).`,
+    moodChange: (recent: number, before: number, mood: string) =>
+      `In den letzten 30 Tagen waren ${recent} % deiner Einträge ${mood}, in den drei Monaten davor ${before} %.`,
+    timeOfDay: (part: string, percent: number) => `Du nimmst meist ${part} auf (${percent} %).`,
+    absent: (name: string, weeks: number) => `${name} kam seit ${weeks} Wochen nicht mehr in deinem Tagebuch vor.`,
+    show: 'Einträge zeigen',
+    dismiss: 'Ausblenden',
+    noMore: 'Solche Hinweise nicht mehr zeigen',
+    restore: (n: number) =>
+      plural(n, '1 ausgeblendeten Hinweis wieder zeigen', '# ausgeblendete Hinweise wieder zeigen'),
   },
   people: {
     heading: 'Personen',

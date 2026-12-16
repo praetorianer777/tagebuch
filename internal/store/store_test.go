@@ -199,3 +199,46 @@ func TestFilterCategories(t *testing.T) {
 		}
 	}
 }
+
+func TestPatternsCanBeDismissed(t *testing.T) {
+	st, uid := setup(t)
+	ctx := context.Background()
+	for _, period := range []string{"1962", "1965", "1985"} {
+		e := classified(t, st, uid, store.Classification{Kind: "memory", Period: period})
+		if _, err := st.Confirm(ctx, e.ID, uid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := func() string {
+		t.Helper()
+		p, err := st.Patterns(ctx, uid, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Patterns) == 0 {
+			return ""
+		}
+		return p.Patterns[0].Key
+	}
+	if got := first(); got != "decade_gap:1970" {
+		t.Fatalf("first: %q", got)
+	}
+	if err := st.DismissPattern(ctx, uid, "decade_gap:1970"); err != nil {
+		t.Fatal(err)
+	}
+	if got := first(); got != "decade_gap:1990" {
+		t.Fatalf("after dismissing: %q", got)
+	}
+	if err := st.DismissPattern(ctx, uid, "kind:decade_gap"); err != nil {
+		t.Fatal(err)
+	}
+	if got := first(); got != "" {
+		t.Fatalf("kind off: %q", got)
+	}
+	if err := st.RestorePatterns(ctx, uid); err != nil {
+		t.Fatal(err)
+	}
+	if got := first(); got != "decade_gap:1970" {
+		t.Fatalf("restored: %q", got)
+	}
+}

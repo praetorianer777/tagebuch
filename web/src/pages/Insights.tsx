@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { api, type MoodCounts, type MoodStats, type WeeklyReview } from '../api/client'
 import { JournalTabs } from '../components/JournalTabs'
 import { type Bucket, MoodChart, MoodRows } from '../components/MoodChart'
+import { Patterns } from '../components/Patterns'
 import { useI18n } from '../i18n'
 import { addDays, localDate, mondayOf, parseDate } from '../lib/dates'
 import { errorText } from '../lib/errors'
-import { card, chip, hint, pageTitle, sectionLabel, secondary, textButton } from '../lib/ui'
+import { card, chip, hint, pageTitle, secondary, sectionLabel, textButton } from '../lib/ui'
 
 type Range = 3 | 12
 
@@ -16,6 +17,7 @@ export function Insights() {
     <section className="space-y-6">
       <JournalTabs scope="mine" current="insights" />
       <h1 className={pageTitle}>{t.insights.heading}</h1>
+      <Patterns />
       <div className="space-y-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10 lg:space-y-0">
         <Reviews />
         <Moods />

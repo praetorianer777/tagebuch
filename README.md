@@ -90,6 +90,14 @@ can read it once it is shared and confirmed, and learns nothing about answers th
 question keeps the entries that answer it (`GET /api/members`, `GET/POST /api/questions`,
 `DELETE /api/questions/{id}`, `PUT /api/questions/{id}/declined`; the upload takes a `question` field).
 
+**Noticed.** Above the weekly review the server points out up to three patterns it counted in your confirmed
+entries, one per kind: decades between your memories you have not told about yet (with a question to start), people
+or topics clearly more positive or negative than your entries overall, a change of mood over the last 30 days,
+someone often named in diary entries who has not come up for six weeks (memories do not count), a weekday that is
+more positive or negative, and the time of day you mostly record. Each needs enough entries before it is shown
+(at least six in the group, and a clear difference). A hint can be hidden, the “not mentioned” kind turned off,
+and hidden hints shown again (`GET /api/me/patterns?offset=minutes`, `POST/DELETE /api/me/patterns/dismissed`).
+
 **Review.** The diary's “Review” tab shows:
 - **Weekly review**: every Monday the language model sums up the week before, from your confirmed entries,
   in a few sentences. The worker writes it when no recording is waiting. A review can be written again, and the
