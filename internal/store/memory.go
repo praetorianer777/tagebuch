@@ -183,13 +183,23 @@ func remember(ctx context.Context, tx *sql.Tx, userID int64, persons []Person, s
 				continue
 			}
 			seen[key] = true
+			relation := p.Relation
+			var stored string
+			err := tx.QueryRowContext(ctx, `SELECT relation FROM person_memory WHERE user_id = ? AND key = ?`,
+				userID, key).Scan(&stored)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if kin.Refines(stored, relation) {
+				relation = stored
+			}
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO person_memory (user_id, key, name, relation, count, updated_at)
 				VALUES (?, ?, ?, ?, 1, ?)
 				ON CONFLICT (user_id, key) DO UPDATE SET
 					name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE name END,
 					relation = excluded.relation, count = count + 1, updated_at = excluded.updated_at`,
-				userID, key, p.Name, p.Relation, now); err != nil {
+				userID, key, p.Name, relation, now); err != nil {
 				return err
 			}
 		}

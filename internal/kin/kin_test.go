@@ -81,3 +81,25 @@ func TestNameOf(t *testing.T) {
 		}
 	}
 }
+
+func TestRefines(t *testing.T) {
+	for _, c := range []struct {
+		specific, general string
+		want              bool
+	}{
+		{"son", "child", true},
+		{"daughter", "child", true},
+		{"child", "son", false},
+		{"son", "son", false},
+		{"grandson", "child", false},
+		{"father", "other", true},
+		{"father", Unknown, true},
+		{"other", Unknown, true},
+		{Unknown, "other", false},
+		{"", "child", false},
+	} {
+		if got := Refines(c.specific, c.general); got != c.want {
+			t.Errorf("Refines(%q, %q) = %v", c.specific, c.general, got)
+		}
+	}
+}

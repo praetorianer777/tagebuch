@@ -2,6 +2,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -648,7 +649,52 @@ func (s *Store) Persons(ctx context.Context, f Filter) ([]PersonCount, error) {
 		}
 		list = append(list, p)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Relations are as the author sees them; across authors Oma's child
+	// and her son's son are different people.
+	if f.SharedOnly {
+		return list, nil
+	}
+	return mergeRelations(list), nil
+}
+
+// mergeRelations folds a person listed under a general relation into the
+// same name under a more specific one, in one author's entries: Paul as child, from "die Kinder",
+// and Paul as son are one person. Equal names with unrelated relations,
+// such as a grandfather and a grandson of the same name, stay apart.
+func mergeRelations(list []PersonCount) []PersonCount {
+	out := make([]PersonCount, 0, len(list))
+	for _, p := range list {
+		merged := false
+		for i := range out {
+			o := &out[i]
+			if !strings.EqualFold(o.Name, p.Name) {
+				continue
+			}
+			if kin.Refines(p.Relation, o.Relation) {
+				o.Relation = p.Relation
+			} else if !kin.Refines(o.Relation, p.Relation) {
+				continue
+			}
+			// Each count is of distinct entries; one entry naming the person
+			// both ways is counted twice, which is rare enough to accept.
+			o.Count += p.Count
+			if p.Latest > o.Latest {
+				o.Latest = p.Latest
+			}
+			merged = true
+			break
+		}
+		if !merged {
+			out = append(out, p)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b PersonCount) int {
+		return cmp.Or(b.Count-a.Count, strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+	})
+	return out
 }
 
 // NextWork returns the oldest entry of any user waiting for transcription
