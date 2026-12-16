@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
 ### Added
 
 - A timeline next to the entries and people shows your memories, or those the family shared, in the order of the
