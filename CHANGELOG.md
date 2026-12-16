@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-16
+
 ### Fixed
 
 - Correcting a person on their page now also changes them in the remembered groups (such as “die Kinder”) and in
