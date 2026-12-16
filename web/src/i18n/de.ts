@@ -377,6 +377,13 @@ export const de: Messages = {
     none: 'Noch keine Erinnerungen.',
     decade: (year: number) => `${year}er`,
     undated: 'Ohne Jahr',
+    linkGoTree: 'Wähle dich unter ⚙ → Personen in GoTree aus, dann steht hier, wie alt du warst.',
+    ages: (from, to) => `Du warst ${from} bis ${to}`,
+    born: (year) => `Geboren ${year}`,
+    youWere: (age, approx) => `Du warst ${approx ? 'etwa ' : ''}${age}`,
+    wasAge: (name, age, approx) => `${name} war ${approx ? 'etwa ' : ''}${age}`,
+    diaryYear: (year, n) =>
+      n === 1 ? `${year}: 1 Tagebucheintrag aufgenommen` : `${year}: ${n} Tagebucheinträge aufgenommen`,
   },
   questions: {
     tab: 'Fragen',

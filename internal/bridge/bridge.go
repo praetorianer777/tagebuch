@@ -30,6 +30,8 @@ const (
 	searchLimit = 20
 	treeUp      = 4
 	treeDown    = 2
+	// birthLookup is short: it runs while a page waits.
+	birthLookup = 3 * time.Second
 )
 
 // Bridge does the hand-over for the API.
@@ -197,7 +199,7 @@ type Me struct {
 // Me tells an account whether GoTree is set up and who it is there.
 func (b *Bridge) Me(ctx context.Context, userID int64) (Me, error) {
 	var me Me
-	_, err := b.conn(ctx)
+	c, err := b.conn(ctx)
 	if err != nil && !errors.Is(err, errOff) {
 		return me, err
 	}
@@ -206,9 +208,24 @@ func (b *Bridge) Me(ctx context.Context, userID int64) (Me, error) {
 	if err != nil {
 		return me, err
 	}
-	if p.ID != 0 {
-		me.Person = &p
+	if p.ID == 0 {
+		return me, nil
 	}
+	// Accounts linked before the birth year was kept, or whose person got
+	// a birth date in GoTree since, learn it here. GoTree being away only
+	// leaves the year unknown.
+	if p.BirthYear == 0 && me.Configured {
+		lookup, cancel := context.WithTimeout(ctx, birthLookup)
+		found, err := c.Person(lookup, p.ID)
+		cancel()
+		if err == nil && gotree.Year(found.BirthDate) != 0 {
+			p.BirthYear = gotree.Year(found.BirthDate)
+			if err := b.Store.SetGoTreePerson(ctx, userID, p); err != nil {
+				return me, err
+			}
+		}
+	}
+	me.Person = &p
 	return me, nil
 }
 
@@ -249,7 +266,7 @@ func (b *Bridge) SetMe(ctx context.Context, userID, personID int64) (Me, error) 
 		if err != nil {
 			return Me{}, upstream(err)
 		}
-		p = store.GoTreePerson{ID: found.ID, Name: person(found).Name}
+		p = store.GoTreePerson{ID: found.ID, Name: person(found).Name, BirthYear: gotree.Year(found.BirthDate)}
 	}
 	if err := b.Store.SetGoTreePerson(ctx, userID, p); err != nil {
 		return Me{}, err

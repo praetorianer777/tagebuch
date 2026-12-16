@@ -543,3 +543,35 @@ func TestGoTreeResendKeepsRecording(t *testing.T) {
 	o.call("POST", path+"/gotree", bridge.SendInput{Overwrite: true}, http.StatusOK, &res)
 	check("Ohne Datei")
 }
+
+func TestBirthYearComesFromGoTree(t *testing.T) {
+	_, admin, o, fake, _ := goTreeSetup(t)
+	var me bridge.Me
+	o.call("GET", "/api/me/gotree", nil, http.StatusOK, &me)
+	if me.Person == nil || me.Person.BirthYear != 0 {
+		t.Fatalf("me without a birth date: %+v", me.Person)
+	}
+
+	// A birth date entered in GoTree after Oma linked herself is picked up.
+	fake.Do(func(f *gotreetest.Server) {
+		p := f.Persons[1]
+		p.BirthDate = "ABT 1931"
+		f.Persons[1] = p
+	})
+	o.call("GET", "/api/me/gotree", nil, http.StatusOK, &me)
+	if me.Person == nil || me.Person.BirthYear != 1931 {
+		t.Fatalf("me: %+v", me.Person)
+	}
+	var members []store.Member
+	admin.call("GET", "/api/members", nil, http.StatusOK, &members)
+	if len(members) != 1 || members[0].BirthYear != 1931 {
+		t.Fatalf("members: %+v", members)
+	}
+
+	// Once known, the year stays while GoTree is away.
+	admin.setGoTree("http://127.0.0.1:1", gotreetest.EditToken)
+	o.call("GET", "/api/me/gotree", nil, http.StatusOK, &me)
+	if me.Person == nil || me.Person.BirthYear != 1931 {
+		t.Fatalf("me with GoTree away: %+v", me.Person)
+	}
+}

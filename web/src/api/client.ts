@@ -69,6 +69,14 @@ export interface Patterns {
 export interface Member {
   id: number
   displayName: string
+  /** From the GoTree person the account picked as itself; missing when unknown. */
+  birthYear?: number
+}
+
+/** How many diary entries were recorded in a year. */
+export interface YearCount {
+  year: number
+  entries: number
 }
 
 /** One account asking another to tell about something. */
@@ -313,7 +321,7 @@ export interface GoTreeState {
 /** Whether GoTree is set up, and who the account owner is there. */
 export interface GoTreeMe {
   configured: boolean
-  person: { id: number; name: string } | null
+  person: { id: number; name: string; birthYear?: number } | null
 }
 
 export interface GoTreePerson {
@@ -536,6 +544,8 @@ export const api = {
   dismissPattern: (key: string) => request<{ dismissed: boolean }>('POST', '/api/me/patterns/dismissed', { key }),
   restorePatterns: () => request<{ restored: boolean }>('DELETE', '/api/me/patterns/dismissed'),
   members: (signal?: AbortSignal) => request<Member[]>('GET', '/api/members', undefined, signal),
+  diaryYears: (signal?: AbortSignal) =>
+    request<YearCount[]>('GET', `/api/me/years?offset=${-new Date().getTimezoneOffset()}`, undefined, signal),
   questions: (signal?: AbortSignal) => request<Questions>('GET', '/api/questions', undefined, signal),
   ask: (to: number, text: string) => request<Question>('POST', '/api/questions', { to, text }),
   withdraw: (id: number) => request<{ withdrawn: boolean }>('DELETE', `/api/questions/${id}`),

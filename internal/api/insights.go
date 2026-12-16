@@ -51,14 +51,32 @@ func (s *Server) moods(w http.ResponseWriter, r *http.Request) {
 	s.respond(w, http.StatusOK, st, err)
 }
 
-func (s *Server) patterns(w http.ResponseWriter, r *http.Request) {
+// utcOffset reads the user's offset from UTC in minutes from the query.
+func utcOffset(w http.ResponseWriter, r *http.Request) (time.Duration, bool) {
 	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
 	if err != nil || offset < -16*60 || offset > 16*60 {
 		writeError(w, http.StatusBadRequest, "invalid_offset", "want offset in minutes")
+		return 0, false
+	}
+	return time.Duration(offset) * time.Minute, true
+}
+
+func (s *Server) patterns(w http.ResponseWriter, r *http.Request) {
+	offset, ok := utcOffset(w, r)
+	if !ok {
 		return
 	}
-	p, err := s.Store.Patterns(r.Context(), userFrom(r).ID, time.Duration(offset)*time.Minute)
+	p, err := s.Store.Patterns(r.Context(), userFrom(r).ID, offset)
 	s.respond(w, http.StatusOK, p, err)
+}
+
+func (s *Server) diaryYears(w http.ResponseWriter, r *http.Request) {
+	offset, ok := utcOffset(w, r)
+	if !ok {
+		return
+	}
+	years, err := s.Store.DiaryYears(r.Context(), userFrom(r).ID, offset)
+	s.respond(w, http.StatusOK, years, err)
 }
 
 func (s *Server) dismissPattern(w http.ResponseWriter, r *http.Request) {
