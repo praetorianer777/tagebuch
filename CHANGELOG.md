@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
 ### Added
 
 - The review tab points out patterns in your entries: decades you have not told about yet, people and topics that
