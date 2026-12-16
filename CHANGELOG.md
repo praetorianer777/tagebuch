@@ -2,11 +2,17 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-16
+
 ### Added
 
 - Every person in the people list has a page: all entries with them, the mood of those entries, who, where and
   which topics often come up with them, and what the family shared about them. From there you can record a story
   about them, ask them a question, or correct their name or relation in all your entries at once.
+
+### Changed
+
+- The Docker image is built on Alpine 3.24.
 
 ## [0.13.0] - 2026-12-16
 
