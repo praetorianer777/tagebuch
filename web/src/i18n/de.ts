@@ -328,7 +328,7 @@ export const de: Messages = {
   },
   reminder: {
     heading: 'Tägliche Erinnerung',
-    hint: 'Eine Mitteilung auf diesem Gerät zur gewählten Uhrzeit, außer du hast an dem Tag schon etwas aufgenommen.',
+    hint: 'Eine Mitteilung auf diesem Gerät zur gewählten Uhrzeit, außer du hast an dem Tag schon etwas aufgenommen. Außerdem erfährst du hier, wenn dir jemand aus der Familie eine Frage stellt.',
     time: 'Uhrzeit',
     turnOn: 'Einschalten',
     turnOff: 'Ausschalten',
@@ -341,6 +341,7 @@ export const de: Messages = {
     failed: (why) => `Das hat nicht geklappt: ${why}`,
     notificationTitle: 'Tagebuch',
     notificationBody: 'Was ist heute passiert? Tippen zum Aufnehmen.',
+    questionTitle: 'Eine Frage für dich',
   },
   review: {
     heading: 'Prüfen',

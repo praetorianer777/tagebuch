@@ -45,6 +45,8 @@ type Reminder struct {
 	Origin   string `json:"-"`
 	Title    string `json:"-"`
 	Body     string `json:"-"`
+	// QuestionTitle heads the notification of a question from the family.
+	QuestionTitle string `json:"-"`
 	// LastDay is the local date (YYYY-MM-DD) the reminder was last sent or
 	// skipped on.
 	LastDay string `json:"-"`
@@ -70,7 +72,8 @@ func (r *Reminder) validate() error {
 		return invalid("push_keys", nil, "invalid push subscription keys")
 	case !timeOfDay.MatchString(r.Time):
 		return invalid("reminder_time", nil, "time must be HH:MM")
-	case r.Title == "" || r.Body == "" || utf8.RuneCountInString(r.Title) > 100 || utf8.RuneCountInString(r.Body) > 300:
+	case r.Title == "" || r.Body == "" || utf8.RuneCountInString(r.Title) > 100 || utf8.RuneCountInString(r.Body) > 300 ||
+		utf8.RuneCountInString(r.QuestionTitle) > 100:
 		return invalid("reminder_text", nil, "title and body must be 1 to 100 and 1 to 300 characters")
 	}
 	if _, err := time.LoadLocation(r.TimeZone); err != nil || r.TimeZone == "" {
@@ -79,12 +82,12 @@ func (r *Reminder) validate() error {
 	return nil
 }
 
-const reminderCols = `endpoint, user_id, p256dh, auth, remind_at, time_zone, origin, title, body, last_day`
+const reminderCols = `endpoint, user_id, p256dh, auth, remind_at, time_zone, origin, title, body, last_day, question_title`
 
 func scanReminder(row scanner) (Reminder, error) {
 	var r Reminder
 	err := row.Scan(&r.Endpoint, &r.UserID, &r.P256dh, &r.Auth, &r.Time, &r.TimeZone, &r.Origin, &r.Title, &r.Body,
-		&r.LastDay)
+		&r.LastDay, &r.QuestionTitle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -100,12 +103,12 @@ func (s *Store) SaveReminder(ctx context.Context, r Reminder) (Reminder, error) 
 	now := s.stamp()
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO push_subscriptions (`+reminderCols+`, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
 			auth = excluded.auth, remind_at = excluded.remind_at, time_zone = excluded.time_zone,
 			origin = excluded.origin, title = excluded.title, body = excluded.body, last_day = excluded.last_day,
-			updated_at = excluded.updated_at`,
-		r.Endpoint, r.UserID, r.P256dh, r.Auth, r.Time, r.TimeZone, r.Origin, r.Title, r.Body, r.LastDay, now, now)
+			question_title = excluded.question_title, updated_at = excluded.updated_at`,
+		r.Endpoint, r.UserID, r.P256dh, r.Auth, r.Time, r.TimeZone, r.Origin, r.Title, r.Body, r.LastDay, r.QuestionTitle, now, now)
 	return r, err
 }
 
@@ -124,7 +127,17 @@ func (s *Store) DeleteReminder(ctx context.Context, userID int64, endpoint strin
 
 // Reminders returns the reminders of all devices.
 func (s *Store) Reminders(ctx context.Context) ([]Reminder, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+reminderCols+` FROM push_subscriptions ORDER BY endpoint`)
+	return s.reminders(ctx, `SELECT `+reminderCols+` FROM push_subscriptions ORDER BY endpoint`)
+}
+
+// RemindersOf returns the reminders of a user's devices.
+func (s *Store) RemindersOf(ctx context.Context, userID int64) ([]Reminder, error) {
+	return s.reminders(ctx, `SELECT `+reminderCols+` FROM push_subscriptions WHERE user_id = ? ORDER BY endpoint`,
+		userID)
+}
+
+func (s *Store) reminders(ctx context.Context, query string, args ...any) ([]Reminder, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

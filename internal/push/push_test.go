@@ -134,7 +134,7 @@ func (f *fixture) subscribe(name, at, zone string) {
 	_, err := f.st.SaveReminder(context.Background(), store.Reminder{
 		Endpoint: f.srv.URL + "/" + name, UserID: 1, P256dh: enc(d.key.PublicKey().Bytes()), Auth: enc(d.auth),
 		Time: at, TimeZone: zone, Origin: "https://tagebuch.example.org", Title: "Tagebuch", Body: "Wie war dein Tag?",
-		LastDay: InitialDay(f.now, zone, at),
+		QuestionTitle: "Eine Frage für dich", LastDay: InitialDay(f.now, zone, at),
 	})
 	if err != nil {
 		f.t.Fatal(err)
@@ -280,6 +280,58 @@ func TestGoneSubscriptionsAreRemoved(t *testing.T) {
 	equal(t, "pushed", f.tick("2026-12-11T19:00:00Z"), []string{"/broken", "/fine", "/gone", "/unknown"})
 	equal(t, "left", f.endpoints(), []string{"/broken", "/fine"})
 	equal(t, "failures are not retried the same day", f.tick("2026-12-11T19:01:00Z"), nil)
+}
+
+func TestQuestionsGoToTheRecipientsDevices(t *testing.T) {
+	f := newFixture(t)
+	f.now = time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	f.subscribe("phone", "20:00", "Europe/Berlin")
+	f.subscribe("gone", "20:00", "Europe/Berlin")
+	f.status["/gone"] = http.StatusGone
+	other, err := f.st.CreateUser(context.Background(), store.UserInput{Username: "oma", DisplayName: "Oma",
+		Password: "geheim123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := newDevice(t)
+	f.devices["/oma"] = d
+	enc := base64.RawURLEncoding.EncodeToString
+	if _, err := f.st.SaveReminder(context.Background(), store.Reminder{Endpoint: f.srv.URL + "/oma",
+		UserID: other.ID, P256dh: enc(d.key.PublicKey().Bytes()), Auth: enc(d.auth), Time: "20:00",
+		TimeZone: "Europe/Berlin", Origin: "https://tagebuch.example.org", Title: "Tagebuch", Body: "Na?",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	f.r.Asked(context.Background(), store.Question{ID: 7, From: store.Member{ID: other.ID, DisplayName: "Oma"},
+		To: store.Member{ID: 1}, Text: "Wie war dein erster Schultag?"})
+
+	paths := []string{}
+	for _, p := range f.pushes {
+		paths = append(paths, p.path)
+	}
+	equal(t, "pushed", paths, []string{"/gone", "/phone"})
+	equal(t, "left", f.endpoints(), []string{"/oma", "/phone"})
+	var msg map[string]string
+	if err := json.Unmarshal(f.devices["/phone"].decrypt(t, f.pushes[1].body), &msg); err != nil {
+		t.Fatal(err)
+	}
+	if msg["title"] != "Eine Frage für dich" || msg["body"] != "Oma: Wie war dein erster Schultag?" ||
+		msg["url"] != "/?question=7" || msg["tag"] != "question-7" {
+		t.Errorf("payload: %v", msg)
+	}
+	if got := f.pushes[1].headers.Get("TTL"); got != "604800" {
+		t.Errorf("TTL %s", got)
+	}
+}
+
+func TestShorten(t *testing.T) {
+	if got := shorten("Wie war dein erster Schultag?", 10); got != "Wie war d…" {
+		t.Errorf("shorten: %q", got)
+	}
+	if got := shorten("Schultag", 8); got != "Schultag" {
+		t.Errorf("shorten: %q", got)
+	}
 }
 
 func TestInitialDay(t *testing.T) {

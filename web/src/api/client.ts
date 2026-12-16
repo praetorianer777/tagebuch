@@ -241,6 +241,7 @@ export interface ReminderInput extends Reminder {
   subscription: PushSubscriptionJSON
   title: string
   body: string
+  questionTitle: string
 }
 
 export interface AuthState {

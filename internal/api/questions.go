@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 )
 
@@ -23,6 +24,9 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := s.Store.Ask(r.Context(), userFrom(r).ID, in.To, in.Text)
+	if err == nil && s.Asked != nil {
+		go s.Asked(context.WithoutCancel(r.Context()), q)
+	}
 	s.respond(w, http.StatusCreated, q, err)
 }
 

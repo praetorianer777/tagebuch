@@ -38,6 +38,9 @@ type Server struct {
 	Log       *slog.Logger
 	// Wake tells the worker that an entry is waiting.
 	Wake func()
+	// Asked is told of every new question, after it is saved; nil means
+	// nobody is notified.
+	Asked func(context.Context, store.Question)
 	// VAPIDPublicKey is the key browsers subscribe to pushes with.
 	VAPIDPublicKey string
 	// Version is the release the server was built from, shown in the app.

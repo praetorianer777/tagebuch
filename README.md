@@ -88,7 +88,8 @@ calendar day in earlier years (`GET /api/entries/on-this-day?day=MM-DD&year=YYYY
 recording, or declines it. The answer is an ordinary entry that keeps the question and who asked it; the asker
 can read it once it is shared and confirmed, and learns nothing about answers that stay private. Withdrawing a
 question keeps the entries that answer it (`GET /api/members`, `GET/POST /api/questions`,
-`DELETE /api/questions/{id}`, `PUT /api/questions/{id}/declined`; the upload takes a `question` field).
+`DELETE /api/questions/{id}`, `PUT /api/questions/{id}/declined`; the upload takes a `question` field). Devices
+with the daily reminder on also get a notification for each new question; it opens the recorder with the question.
 
 **Noticed.** Above the weekly review the server points out up to three patterns it counted in your confirmed
 entries, one per kind: decades between your memories you have not told about yet (with a question to start), people

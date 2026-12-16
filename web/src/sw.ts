@@ -16,14 +16,15 @@ precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }))
 
-interface Reminder {
+interface Notice {
   title?: string
   body?: string
   url?: string
+  tag?: string
 }
 
 self.addEventListener('push', (event) => {
-  let data: Reminder = {}
+  let data: Notice = {}
   try {
     data = event.data?.json() ?? {}
   } catch {}
@@ -34,7 +35,7 @@ self.addEventListener('push', (event) => {
       body: data.body,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      tag: 'reminder',
+      tag: data.tag || 'reminder',
       data: { url: data.url || '/' },
     }),
   )

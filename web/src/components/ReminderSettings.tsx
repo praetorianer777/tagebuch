@@ -36,6 +36,7 @@ export function ReminderSettings() {
         timeZone: timeZone(),
         title: t.reminder.notificationTitle,
         body: t.reminder.notificationBody,
+        questionTitle: t.reminder.questionTitle,
       })
       setTime('')
       await qc.invalidateQueries({ queryKey: ['reminder'] })

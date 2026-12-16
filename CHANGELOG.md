@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- A phone with the daily reminder on is also notified when someone in the family asks you a question, and the
+  notification opens the recorder to answer it. Phones that had the reminder on before show the notification
+  titled “Tagebuch” until the reminder is saved again (change its time, or turn it off and on).
+
 ## [0.12.0] - 2026-12-16
 
 ### Added
