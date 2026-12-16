@@ -7,6 +7,7 @@ import type { PersonCount } from '../api/client'
 import { I18nProvider } from '../i18n'
 import { Journal } from './Journal'
 import { People } from './People'
+import { Person } from './Person'
 
 const persons: PersonCount[] = [
   { name: 'Gertrud', relation: 'great-grandmother', count: 3, latest: '2026-12-11T12:42:05Z' },
@@ -31,6 +32,7 @@ function app(path: string) {
     <>
       <Routes>
         <Route path="/people" element={<People />} />
+        <Route path="/person" element={<Person />} />
         <Route path="/journal" element={<Journal scope="mine" />} />
         <Route path="/family" element={<Journal scope="family" />} />
       </Routes>
@@ -56,7 +58,7 @@ describe('People', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('lists people of the family and opens their entries', async () => {
+  it('lists people of the family and opens their page', async () => {
     app('/people?scope=family')
     const gertrud = await screen.findByRole('link', { name: /Gertrud/ })
     expect(requested).toContain('/api/persons?scope=family')
@@ -66,8 +68,12 @@ describe('People', () => {
     expect(screen.getByRole('button', { name: 'Family' })).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.click(gertrud)
-    expect(screen.getByTestId('where')).toHaveTextContent('/family?person=Gertrud')
-    await waitFor(() => expect(requested).toContain('/api/entries?scope=family&person=Gertrud'))
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/person?name=Gertrud&relation=great-grandmother&scope=family',
+    )
+    await waitFor(() =>
+      expect(requested).toContain('/api/entries?scope=family&person=Gertrud&relation=great-grandmother'),
+    )
   })
 
   it('switches to the own diary', async () => {
@@ -75,7 +81,10 @@ describe('People', () => {
     await screen.findByRole('link', { name: /Gertrud/ })
     fireEvent.click(screen.getByRole('button', { name: 'My diary' }))
     await waitFor(() => expect(requested).toContain('/api/persons?scope=mine'))
-    expect(await screen.findByRole('link', { name: /Gertrud/ })).toHaveAttribute('href', '/journal?person=Gertrud')
+    expect(await screen.findByRole('link', { name: /Gertrud/ })).toHaveAttribute(
+      'href',
+      '/person?name=Gertrud&relation=great-grandmother',
+    )
   })
 
   it('shows the person filter in the journal as a removable chip', async () => {

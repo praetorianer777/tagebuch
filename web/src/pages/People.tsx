@@ -4,7 +4,7 @@ import { api, type Scope } from '../api/client'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
-import { formatDay, personLink, relationLabel } from '../lib/labels'
+import { formatDay, personPage, relationLabel } from '../lib/labels'
 import { card, chip, hint, pageTitle } from '../lib/ui'
 
 export function People() {
@@ -42,7 +42,7 @@ export function People() {
           {list.data.map((p) => (
             <li key={`${p.name.toLowerCase()}/${p.relation}`}>
               <Link
-                to={personLink(scope, p.name)}
+                to={personPage(scope, p.name, p.relation)}
                 className="flex min-h-16 items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2"
               >
                 <span>

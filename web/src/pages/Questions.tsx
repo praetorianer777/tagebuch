@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, type ReactNode, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, type Question } from '../api/client'
 import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
@@ -13,7 +13,9 @@ export function Questions() {
   const qc = useQueryClient()
   const members = useQuery({ queryKey: ['members'], queryFn: ({ signal }) => api.members(signal) })
   const list = useQuery({ queryKey: ['questions'], queryFn: ({ signal }) => api.questions(signal) })
-  const [to, setTo] = useState('')
+  // A person's page links here with ?to= to ask them.
+  const [params] = useSearchParams()
+  const [to, setTo] = useState(params.get('to') ?? '')
   const [text, setText] = useState('')
   const refresh = () => qc.invalidateQueries({ queryKey: ['questions'] })
   const ask = useMutation({

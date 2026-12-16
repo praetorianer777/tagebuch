@@ -69,8 +69,11 @@ export function personName(p: Person) {
 }
 
 /** The journal of the scope, filtered to entries mentioning the person. */
-export function personLink(scope: Scope, name: string) {
-  return `${scope === 'family' ? '/family' : '/journal'}?${new URLSearchParams({ person: name })}`
+/** The page of a person as the people list groups them: by name and relation. */
+export function personPage(scope: Scope, name: string, relation: string) {
+  const q = new URLSearchParams({ name, relation })
+  if (scope === 'family') q.set('scope', 'family')
+  return `/person?${q}`
 }
 
 /** The journal of the scope, filtered to entries naming the place. */

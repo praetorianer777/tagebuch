@@ -23,7 +23,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 // shared entries of everyone.
 func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person"), Kind: q.Get("kind"),
+	f := store.Filter{Mood: q.Get("mood"), Query: q.Get("q"), Person: q.Get("person"),
+		Relation: q.Get("relation"), Kind: q.Get("kind"),
 		Topic: q.Get("topic"), Place: q.Get("place")}
 	if q.Get("scope") == "family" {
 		f.SharedOnly = true
@@ -79,6 +80,15 @@ func (s *Server) listPersons(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := s.Store.Persons(r.Context(), f)
 	s.respond(w, http.StatusOK, list, err)
+}
+
+func (s *Server) correctPerson(w http.ResponseWriter, r *http.Request) {
+	var in store.PersonCorrection
+	if !decode(w, r, &in) {
+		return
+	}
+	n, err := s.Store.CorrectPerson(r.Context(), userFrom(r).ID, in)
+	s.respond(w, http.StatusOK, map[string]int{"changed": n}, err)
 }
 
 func (s *Server) getEntry(w http.ResponseWriter, r *http.Request) {
