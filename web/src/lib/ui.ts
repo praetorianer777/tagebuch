@@ -7,6 +7,8 @@ export const field = `${fieldBox} min-h-11`
 
 export const textArea = `${fieldBox} min-h-48 leading-relaxed`
 
+export const shortTextArea = `${fieldBox} min-h-24 leading-relaxed`
+
 export const primary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-40 disabled:hover:bg-accent'
 

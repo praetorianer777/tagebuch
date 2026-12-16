@@ -83,6 +83,13 @@ and ones about the people you confirmed (“How did you meet Marie?”). An answ
 all are answered; then the one answered longest ago comes first (`GET /api/me/prompts`). Below the recorder are your entries from the same
 calendar day in earlier years (`GET /api/entries/on-this-day?day=MM-DD&year=YYYY&offset=minutes`).
 
+**Questions from the family.** Under Family → Questions everyone can ask another account to tell about something
+(“How did you two meet?”). The recipient sees the question above the suggestion on the recorder, answers it by
+recording, or declines it. The answer is an ordinary entry that keeps the question and who asked it; the asker
+can read it once it is shared and confirmed, and learns nothing about answers that stay private. Withdrawing a
+question keeps the entries that answer it (`GET /api/members`, `GET/POST /api/questions`,
+`DELETE /api/questions/{id}`, `PUT /api/questions/{id}/declined`; the upload takes a `question` field).
+
 **Review.** The diary's “Review” tab shows:
 - **Weekly review**: every Monday the language model sums up the week before, from your confirmed entries,
   in a few sentences. The worker writes it when no recording is waiting. A review can be written again, and the

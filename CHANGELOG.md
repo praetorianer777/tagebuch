@@ -7,6 +7,9 @@
 - A timeline next to the entries and people shows your memories, or those the family shared, in the order of the
   years they tell about, grouped by decade.
 
+- Ask someone in the family a question under Family → Questions. They see it on the recorder and answer it by
+  recording, or decline it. You can read the answer once they share it with the family.
+
 ## [0.10.0] - 2026-12-15
 
 ### Changed

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { Icon } from '../components/Icon'
 import { InstallBanner } from '../components/Install'
@@ -27,9 +27,9 @@ export function Record() {
   const people = useQuery({ queryKey: ['known-people'], queryFn: ({ signal }) => api.knownPeople(signal) })
   const questions = useMemo(() => prompts(t, people.data ?? []), [t, people.data])
   const [idea, setIdea] = useState<string>()
-  const [answering, setAnswering] = useState<string>()
+  const [answering, setAnswering] = useState<Answering>()
   // Read when a recording ends, which happens outside this render.
-  const answeringRef = useRef<string>(undefined)
+  const answeringRef = useRef<Answering>(undefined)
   answeringRef.current = answering
   const answeredList = useQuery({
     queryKey: ['answered-prompts'],
@@ -37,6 +37,21 @@ export function Record() {
   })
   const answered = useMemo(() => new Map((answeredList.data ?? []).map((a) => [a.prompt, a.at])), [answeredList.data])
   const shown = idea ?? pick(questions, undefined, seeded(new Date().toDateString()), answered)
+
+  const family = useQuery({ queryKey: ['questions'], queryFn: ({ signal }) => api.questions(signal) })
+  const received = family.data?.received ?? []
+  const open = received.filter((q) => !q.answered && !q.declined)
+  const asked = open[0]
+  // The questions page links here with ?question= to answer one.
+  const [params, setParams] = useSearchParams()
+  const chosen = params.get('question')
+  useEffect(() => {
+    if (!chosen) return
+    const q = received.find((x) => String(x.id) === chosen)
+    if (!q && !family.isSuccess) return
+    if (q) setAnswering({ text: q.text, questionId: q.id, asker: q.from.displayName })
+    setParams({}, { replace: true })
+  }, [chosen, received, family.isSuccess, setParams])
 
   const refreshPending = useCallback(
     () => void listPending().then((l) => setPending(l.filter((p) => p.userId === me.id).length)),
@@ -56,7 +71,8 @@ export function Record() {
         blob,
         recordedAt: recordedAt.toISOString(),
         duration,
-        prompt: answeringRef.current,
+        prompt: answeringRef.current?.text,
+        questionId: answeringRef.current?.questionId,
       })
       setAnswering(undefined)
       setIdea(undefined)
@@ -106,8 +122,10 @@ export function Record() {
     <section className="flex flex-col items-center gap-6 pt-4 text-center">
       {answering ? (
         <div className="space-y-1">
-          <p className="text-sm font-medium text-muted">{t.prompts.answering}</p>
-          <h1 className={pageTitle}>{answering}</h1>
+          <p className="text-sm font-medium text-muted">
+            {answering.asker ? t.questions.answering(answering.asker) : t.prompts.answering}
+          </p>
+          <h1 className={pageTitle}>{answering.text}</h1>
           {!recording && (
             <button type="button" className={`${textButton} text-muted`} onClick={() => setAnswering(undefined)}>
               {t.prompts.drop}
@@ -196,12 +214,33 @@ export function Record() {
         <input type="file" accept="audio/*" className="sr-only" onChange={(e) => void onFile(e)} disabled={recording} />
       </label>
 
+      {!recording && !answering && asked && (
+        <div className={`${card} w-full space-y-3 border-l-4 border-l-accent p-4 text-left`}>
+          <p className="text-sm font-medium text-muted">{t.questions.from(asked.from.displayName)}</p>
+          <p className="font-display text-xl leading-snug">{asked.text}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => setAnswering({ text: asked.text, questionId: asked.id, asker: asked.from.displayName })}
+            >
+              {t.questions.answer}
+            </button>
+            {open.length > 1 && (
+              <Link to="/questions" className={`${textButton} text-accent`}>
+                {t.questions.more(open.length - 1)}
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
       {!recording && !answering && shown && (
         <div className={`${card} w-full space-y-3 p-4 text-left`}>
           <p className="text-sm text-muted">{t.prompts.idea}</p>
           <p className="font-display text-xl leading-snug">{shown}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondary} onClick={() => setAnswering(shown)}>
+            <button type="button" className={secondary} onClick={() => setAnswering({ text: shown })}>
               {t.prompts.answer}
             </button>
             <button
@@ -220,6 +259,13 @@ export function Record() {
       <InstallBanner />
     </section>
   )
+}
+
+interface Answering {
+  text: string
+  /** Set when answering a question someone in the family asked. */
+  questionId?: number
+  asker?: string
 }
 
 /** A random source that gives the same numbers all day, so the suggested question does not change on every visit. */
