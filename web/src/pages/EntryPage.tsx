@@ -181,7 +181,7 @@ function EntryForm({ entry }: { entry: Entry }) {
 
         {/* biome-ignore lint/a11y/useMediaCaption: the transcript below is the text of the recording */}
         <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
-        <Prompt text={entry.prompt} />
+        <Prompt text={entry.prompt} asker={entry.asker} shareHint={!form.shared} />
         {!busy && <PhotosField entry={entry} />}
 
         {entry.status === 'failed' && (
@@ -481,7 +481,7 @@ function SharedEntry({ entry }: { entry: Entry }) {
         </div>
         {/* biome-ignore lint/a11y/useMediaCaption: the text below is the transcript of the recording */}
         <audio controls preload="metadata" src={api.audioUrl(entry.id)} className="w-full" />
-        <Prompt text={entry.prompt} />
+        <Prompt text={entry.prompt} asker={entry.asker} />
         <PhotoGallery entry={entry} />
         <p className="max-w-prose text-lg leading-relaxed whitespace-pre-wrap">{entry.text}</p>
       </div>
@@ -585,14 +585,15 @@ function localInput(d: Date) {
 }
 
 /** The question the author answered with the recording. */
-function Prompt({ text }: { text: string }) {
+function Prompt({ text, asker, shareHint = false }: { text: string; asker?: string; shareHint?: boolean }) {
   const { t } = useI18n()
   if (!text) return null
   return (
-    <p className="rounded-xl border-l-4 border-accent bg-accent-soft/50 px-4 py-2">
-      <span className="block text-sm font-medium text-muted">{t.entry.prompt}</span>
-      <span className="font-display text-lg">{text}</span>
-    </p>
+    <div className="rounded-xl border-l-4 border-accent bg-accent-soft/50 px-4 py-2">
+      <p className="text-sm font-medium text-muted">{asker ? t.questions.askedBy(asker) : t.entry.prompt}</p>
+      <p className="font-display text-lg">{text}</p>
+      {asker && shareHint && <p className="mt-1 text-sm">{t.questions.shareHint(asker)}</p>}
+    </div>
   )
 }
 

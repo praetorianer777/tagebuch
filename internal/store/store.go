@@ -59,7 +59,11 @@ type Entry struct {
 	DurationSeconds float64 `json:"durationSeconds"`
 	Transcript      string  `json:"transcript"`
 	// Prompt is the question the author answered with this recording.
-	Prompt          string   `json:"prompt"`
+	Prompt string `json:"prompt"`
+	// QuestionID is set when the prompt is a question someone in the
+	// family asked; Asker is their name.
+	QuestionID      *int64   `json:"questionId"`
+	Asker           string   `json:"asker,omitempty"`
 	Title           string   `json:"title"`
 	Text            string   `json:"text"`
 	Mood            string   `json:"mood"`
@@ -125,7 +129,9 @@ const entryCols = `e.id, coalesce(e.user_id, 0), coalesce(u.display_name, ''), c
 	e.recorded_at, e.created_at, e.updated_at, e.status, e.error, e.audio_path, e.audio_mime, e.duration_seconds,
 	e.transcript, e.title, e.text, e.mood, e.family, e.suggested_mood, e.suggested_family, e.confirmed_at,
 	e.kind, e.period, e.suggested_kind, e.suggested_period, e.suggested_places, e.suggested_topics,
-	e.suggested_persons, e.pending_groups, e.prompt, e.spoken_at, g.story_id, g.sent_at, g.audio, g.entry_updated_at`
+	e.suggested_persons, e.pending_groups, e.prompt, e.spoken_at, g.story_id, g.sent_at, g.audio, g.entry_updated_at,
+	e.question_id, coalesce((SELECT qu.display_name FROM questions q JOIN users qu ON qu.id = q.from_user_id
+		WHERE q.id = e.question_id), '')`
 
 const entryFrom = ` FROM entries e LEFT JOIN users u ON u.id = e.user_id
 	LEFT JOIN gotree_stories g ON g.entry_id = e.id`
@@ -138,11 +144,12 @@ func scanEntry(row scanner) (Entry, error) {
 	var confirmed, places, topics, persons, groups sql.NullString
 	var storyID sql.NullInt64
 	var sentAt, audio, sentVersion sql.NullString
+	var questionID sql.NullInt64
 	err := row.Scan(&e.ID, &e.UserID, &e.Author, &e.Username, &e.Shared, &e.RecordedAt, &e.CreatedAt, &e.UpdatedAt,
 		&e.Status, &e.Error, &e.AudioPath, &e.AudioMime, &e.DurationSeconds, &e.Transcript, &e.Title, &e.Text,
 		&e.Mood, &e.Family, &e.SuggestedMood, &suggested, &confirmed,
 		&e.Kind, &e.Period, &e.SuggestedKind, &e.SuggestedPeriod, &places, &topics, &persons, &groups, &e.Prompt, &e.SpokenAt,
-		&storyID, &sentAt, &audio, &sentVersion)
+		&storyID, &sentAt, &audio, &sentVersion, &questionID, &e.Asker)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
 	}
@@ -176,6 +183,9 @@ func scanEntry(row scanner) (Entry, error) {
 	if confirmed.Valid {
 		e.ConfirmedAt = &confirmed.String
 	}
+	if questionID.Valid {
+		e.QuestionID = &questionID.Int64
+	}
 	if storyID.Valid {
 		e.GoTree = &GoTreeSent{StoryID: storyID.Int64, SentAt: sentAt.String, Audio: audio.String,
 			Changed: sentVersion.String != e.UpdatedAt}
@@ -197,6 +207,9 @@ type NewEntry struct {
 	DurationSeconds float64
 	// Prompt is the question the recording answers, if any.
 	Prompt string
+	// QuestionID is the family question it answers; one that is gone or
+	// was asked of someone else is dropped.
+	QuestionID int64
 }
 
 // MaxPrompt is the longest question an entry keeps, in characters.
@@ -224,12 +237,17 @@ func (s *Store) CreateEntry(ctx context.Context, in NewEntry) (e Entry, created 
 	if in.ClientID != "" {
 		clientID = in.ClientID
 	}
+	question, err := s.questionFor(ctx, in.UserID, in.QuestionID)
+	if err != nil {
+		return e, false, err
+	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO entries (user_id, client_id, recorded_at, created_at, updated_at, status, audio_path, audio_mime,
-			duration_seconds, spoken_at, prompt)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			duration_seconds, spoken_at, prompt, question_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.UserID, clientID, in.RecordedAt.UTC().Format(time.RFC3339), now, now, StatusQueued, in.AudioPath,
-		in.AudioMime, in.DurationSeconds, in.RecordedAt.UTC().Format(time.RFC3339), clip(strings.Join(strings.Fields(strings.ToValidUTF8(in.Prompt, "")), " "), MaxPrompt))
+		in.AudioMime, in.DurationSeconds, in.RecordedAt.UTC().Format(time.RFC3339),
+		clip(strings.Join(strings.Fields(strings.ToValidUTF8(in.Prompt, "")), " "), MaxPrompt), question)
 	if err != nil {
 		return e, false, err
 	}

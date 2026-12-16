@@ -17,6 +17,7 @@ import { Insights } from './pages/Insights'
 import { Journal } from './pages/Journal'
 import { Login } from './pages/Login'
 import { People } from './pages/People'
+import { Questions } from './pages/Questions'
 import { Record } from './pages/Record'
 import { Review } from './pages/Review'
 import { Timeline } from './pages/Timeline'
@@ -193,6 +194,7 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
           <Route path="/people" element={<People />} />
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/insights" element={<Insights />} />
+          <Route path="/questions" element={<Questions />} />
           <Route path="/entry/:id" element={<EntryPage />} />
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -212,7 +214,12 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
             extra={toReview > 0 ? t.app.open(toReview) : undefined}
           />
           <NavItem to="/journal" icon="book" label={t.app.journal} alsoActive={journalActive} />
-          <NavItem to="/family" icon="family" label={t.app.family} alsoActive={familyTab} />
+          <NavItem
+            to="/family"
+            icon="family"
+            label={t.app.family}
+            alsoActive={familyTab || location.pathname === '/questions'}
+          />
         </div>
       </nav>
     </div>

@@ -8,11 +8,11 @@ import (
 func TestLanguage(t *testing.T) {
 	for text, want := range map[string]string{
 		"Heute war ich mit Marie beim Arzt, und sie ist umgezogen.":           "German",
-		"Today I went to the doctor with my wife and she is moving house.":        "English",
+		"Today I went to the doctor with my wife and she is moving house.":    "English",
 		"Aujourd'hui je suis allé chez le médecin avec ma femme et elle est…": "French",
 		"Vandaag ben ik met mijn vrouw naar de dokter geweest en het gaat.":   "Dutch",
 		"Marie, Paul, Greta.": "",
-		"":                   "",
+		"":                    "",
 	} {
 		if got := language(text); got != want {
 			t.Errorf("language(%q) = %q, want %q", text, got, want)

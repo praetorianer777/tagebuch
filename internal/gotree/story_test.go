@@ -48,7 +48,7 @@ func TestFromEntry(t *testing.T) {
 		AuthorID: 7,
 		Persons: map[Mention]int64{
 			{Name: "Gertrud", Relation: "great-grandmother"}: 3,
-			{Name: "Greta", Relation: kin.Unknown}:            9,
+			{Name: "Greta", Relation: kin.Unknown}:           9,
 		},
 	})
 	if err != nil {

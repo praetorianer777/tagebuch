@@ -30,8 +30,8 @@ func TestSearch(t *testing.T) {
 		return list
 	}
 	for q, want := range map[string]int{
-		"jurgen":            1,
-		"JÜRGEN":            1,
+		"jurgen":           1,
+		"JÜRGEN":           1,
 		"mar umgez":        1,
 		"marie breslau":    0,
 		"bruder":           1,

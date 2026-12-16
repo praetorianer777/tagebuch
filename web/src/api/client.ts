@@ -52,6 +52,31 @@ export interface KnownPerson {
   updatedAt: string
 }
 
+/** Another account of the family. */
+export interface Member {
+  id: number
+  displayName: string
+}
+
+/** One account asking another to tell about something. */
+export interface Question {
+  id: number
+  from: Member
+  to: Member
+  text: string
+  createdAt: string
+  declined: boolean
+  /** For the recipient: one of their entries answers it. */
+  answered: boolean
+  /** The answering entries the viewer may read; for the asker only shared, confirmed ones. */
+  answers: number[]
+}
+
+export interface Questions {
+  received: Question[]
+  asked: Question[]
+}
+
 /** A story prompt the user answered, with when it was last answered. */
 export interface AnsweredPrompt {
   prompt: string
@@ -229,6 +254,9 @@ export interface Entry {
   transcript: string
   /** The question the author answered with this recording; empty otherwise. */
   prompt: string
+  /** Set when the prompt is a question someone in the family asked; asker is their name. */
+  questionId?: number | null
+  asker?: string
   title: string
   text: string
   mood: Mood | ''
@@ -489,6 +517,12 @@ export const api = {
   retryFailed: () => request<{ requeued: number }>('POST', '/api/entries/retry-failed'),
   remove: (id: number) => request<{ deleted: boolean }>('DELETE', `/api/entries/${id}`),
   audioUrl: (id: number) => `/api/entries/${id}/audio`,
+  members: (signal?: AbortSignal) => request<Member[]>('GET', '/api/members', undefined, signal),
+  questions: (signal?: AbortSignal) => request<Questions>('GET', '/api/questions', undefined, signal),
+  ask: (to: number, text: string) => request<Question>('POST', '/api/questions', { to, text }),
+  withdraw: (id: number) => request<{ withdrawn: boolean }>('DELETE', `/api/questions/${id}`),
+  decline: (id: number, declined: boolean) =>
+    request<{ declined: boolean }>('PUT', `/api/questions/${id}/declined`, { declined }),
   answeredPrompts: (signal?: AbortSignal) => request<AnsweredPrompt[]>('GET', '/api/me/prompts', undefined, signal),
   immichMe: (signal?: AbortSignal) => request<ImmichState>('GET', '/api/me/immich', undefined, signal),
   setImmichKey: (key: string) => request<ImmichState>('PUT', '/api/me/immich', { key }),

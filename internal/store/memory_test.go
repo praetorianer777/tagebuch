@@ -57,7 +57,7 @@ func TestPersonMemory(t *testing.T) {
 	})
 	want := map[string]store.KnownPerson{
 		"papa":        {Key: "papa", Relation: "father", Count: 1},
-		"greta":        {Key: "greta", Name: "Greta", Relation: "daughter", Count: 1},
+		"greta":       {Key: "greta", Name: "Greta", Relation: "daughter", Count: 1},
 		"oma gertrud": {Key: "oma gertrud", Name: "Gertrud", Relation: "great-grandmother", Count: 1},
 		"gertrud":     {Key: "gertrud", Name: "Gertrud", Relation: "great-grandmother", Count: 1},
 	}
@@ -188,7 +188,7 @@ func TestCorrectingAConfirmedEntryFixesTheMemory(t *testing.T) {
 	e := classified(t, st, anna, store.Classification{Persons: []store.Person{{Mention: "Marie", Relation: "unknown"}}})
 	e = confirmWith(t, st, e, []store.Person{{Mention: "Marie", Name: "Neumann", Relation: "partner"}})
 	want := map[string]store.KnownPerson{
-		"marie":    {Key: "marie", Name: "Neumann", Relation: "partner", Count: 1},
+		"marie":   {Key: "marie", Name: "Neumann", Relation: "partner", Count: 1},
 		"neumann": {Key: "neumann", Name: "Neumann", Relation: "partner", Count: 1},
 	}
 	if got := known(t, st, anna); !reflect.DeepEqual(got, want) {

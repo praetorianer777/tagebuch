@@ -169,6 +169,9 @@ func (s *Server) createEntry(w http.ResponseWriter, r *http.Request) {
 		case "prompt":
 			v, _ := io.ReadAll(io.LimitReader(part, 4*store.MaxPrompt))
 			in.Prompt = string(v)
+		case "question":
+			v, _ := io.ReadAll(io.LimitReader(part, 100))
+			in.QuestionID, _ = strconv.ParseInt(strings.TrimSpace(string(v)), 10, 64)
 		case "duration":
 			v, _ := io.ReadAll(io.LimitReader(part, 100))
 			in.DurationSeconds, _ = strconv.ParseFloat(strings.TrimSpace(string(v)), 64)
