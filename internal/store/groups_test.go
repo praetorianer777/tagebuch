@@ -286,3 +286,46 @@ func TestMemoryExpansionDoesNotShrink(t *testing.T) {
 		t.Fatalf("split did not replace: %+v", g)
 	}
 }
+
+// Paul is known as a son; the group "die Kinder" only knows its members as
+// children. Neither the entries nor the memory may lose that he is a son,
+// and the people list shows him once.
+func TestGroupKeepsTheSpecificRelation(t *testing.T) {
+	st, uid := setup(t)
+	ctx := context.Background()
+	e0 := classified(t, st, uid, store.Classification{Persons: []store.Person{{Mention: "Paul", Relation: "son"}}})
+	confirmWith(t, st, e0, []store.Person{{Mention: "Paul", Name: "Paul", Relation: "son"}})
+
+	e1 := classified(t, st, uid, store.Classification{Persons: []store.Person{{Mention: "die Kinder", Relation: "child"}}})
+	members := []store.GroupMember{{Name: "Paul", Relation: "child"}, {Name: "Greta", Relation: "child"}}
+	split := []store.Person{
+		{Mention: "die Kinder", Name: "Paul", Relation: "child", Group: "die Kinder"},
+		{Mention: "die Kinder", Name: "Greta", Relation: "child", Group: "die Kinder"},
+	}
+	saved := save(t, st, e1, split, []store.GroupSplit{{Mention: "die Kinder", Members: members}})
+	if _, err := st.Confirm(ctx, saved.ID, uid); err != nil {
+		t.Fatal(err)
+	}
+	if got := known(t, st, uid)["paul"].Relation; got != "son" {
+		t.Fatalf("memory: Paul is %q", got)
+	}
+
+	e2 := classified(t, st, uid, store.Classification{Persons: []store.Person{{Mention: "die Kinder", Relation: "child"}}})
+	if e2.Persons[0].Name != "Paul" || e2.Persons[0].Relation != "son" || e2.Persons[1].Relation != "child" {
+		t.Fatalf("expanded: %+v", e2.Persons)
+	}
+
+	list, err := st.Persons(ctx, store.Filter{UserID: uid, Statuses: []string{store.StatusConfirmed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paul []store.PersonCount
+	for _, p := range list {
+		if p.Name == "Paul" {
+			paul = append(paul, p)
+		}
+	}
+	if len(paul) != 1 || paul[0].Relation != "son" || paul[0].Count != 2 {
+		t.Fatalf("people list: %+v", list)
+	}
+}

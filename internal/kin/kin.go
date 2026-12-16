@@ -31,6 +31,24 @@ var Relations = []string{
 // Valid reports whether r is one of Relations.
 func Valid(r string) bool { return slices.Contains(Relations, r) }
 
+// Refines reports whether specific says more about the same person than
+// general: son or daughter than child, any relation than other or
+// unknown. A group such as "die Kinder" only knows its members as
+// children, which must not undo that one of them is a son.
+func Refines(specific, general string) bool {
+	switch {
+	case specific == general || !Valid(specific):
+		return false
+	case general == "child":
+		return specific == "son" || specific == "daughter"
+	case general == "other":
+		return specific != Unknown
+	case general == Unknown:
+		return true
+	}
+	return false
+}
+
 var ancestors = map[string]string{
 	"oma": "grandmother", "omi": "grandmother", "großmutter": "grandmother", "großmama": "grandmother",
 	"opa": "grandfather", "opi": "grandfather", "großvater": "grandfather", "großpapa": "grandfather",

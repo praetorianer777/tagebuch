@@ -307,7 +307,19 @@ func expandGroups(ctx context.Context, tx *sql.Tx, userID int64, persons []Perso
 				}
 				names[MemoryKey(m.Name)] = true
 			}
-			out = append(out, Person{Mention: p.Mention, Name: m.Name, Relation: m.Relation, Group: p.Mention})
+			relation := m.Relation
+			if key := MemoryKey(m.Name); key != "" {
+				var known string
+				err := tx.QueryRowContext(ctx, `SELECT relation FROM person_memory WHERE user_id = ? AND key = ?`,
+					userID, key).Scan(&known)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return nil, nil, err
+				}
+				if kin.Refines(known, relation) {
+					relation = known
+				}
+			}
+			out = append(out, Person{Mention: p.Mention, Name: m.Name, Relation: relation, Group: p.Mention})
 		}
 	}
 	return out, used, nil

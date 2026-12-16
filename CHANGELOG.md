@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Someone known as a son or daughter no longer shows up a second time as “child” after being named in a group
+  such as “die Kinder”, and the group no longer makes the app forget that they are a son or daughter. People
+  already listed twice are shown once.
+
 ## [0.11.0] - 2026-12-16
 
 ### Added
