@@ -652,11 +652,16 @@ func (s *Store) Persons(ctx context.Context, f Filter) ([]PersonCount, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// Relations are as the author sees them; across authors Oma's child
+	// and her son's son are different people.
+	if f.SharedOnly {
+		return list, nil
+	}
 	return mergeRelations(list), nil
 }
 
 // mergeRelations folds a person listed under a general relation into the
-// same name under a more specific one: Paul as child, from "die Kinder",
+// same name under a more specific one, in one author's entries: Paul as child, from "die Kinder",
 // and Paul as son are one person. Equal names with unrelated relations,
 // such as a grandfather and a grandson of the same name, stay apart.
 func mergeRelations(list []PersonCount) []PersonCount {
