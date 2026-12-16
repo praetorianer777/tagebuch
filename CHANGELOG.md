@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- A timeline next to the entries and people shows your memories, or those the family shared, in the order of the
+  years they tell about, grouped by decade.
+
 ## [0.10.0] - 2026-12-15
 
 ### Changed

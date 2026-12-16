@@ -363,6 +363,15 @@ export const de: Messages = {
     noneShared: 'Noch hat niemand etwas freigegeben.',
     none: 'Noch keine bestätigten Einträge.',
   },
+  timeline: {
+    tab: 'Zeitleiste',
+    heading: 'Zeitleiste',
+    hint: 'Deine Erinnerungen in der Reihenfolge der Jahre, von denen sie erzählen. Erzähl eine Erinnerung und gib ihr eine Zeit, dann steht sie hier.',
+    familyHint: 'Die Erinnerungen, die die Familie geteilt hat, in der Reihenfolge der Jahre, von denen sie erzählen.',
+    none: 'Noch keine Erinnerungen.',
+    decade: (year: number) => `${year}er`,
+    undated: 'Ohne Jahr',
+  },
   people: {
     heading: 'Personen',
     entries: 'Einträge',
