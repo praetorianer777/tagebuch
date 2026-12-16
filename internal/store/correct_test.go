@@ -26,10 +26,10 @@ func TestCorrectPerson(t *testing.T) {
 		[]store.Person{{Mention: "Pauli", Name: "Pauli", Relation: "son"}})
 
 	st.SetNow(func() time.Time { return time.Now().Add(time.Hour) })
-	n, err := st.CorrectPerson(ctx, user, store.PersonCorrection{Name: "pauli", Relation: "son",
+	ids, err := st.CorrectPerson(ctx, user, store.PersonCorrection{Name: "pauli", Relation: "son",
 		NewName: " Konrad ", NewRelation: "son"})
-	if err != nil || n != 2 {
-		t.Fatalf("corrected %d: %v", n, err)
+	if err != nil || len(ids) != 2 {
+		t.Fatalf("corrected %v: %v", ids, err)
 	}
 	for _, c := range []struct {
 		e      store.Entry
@@ -108,5 +108,46 @@ func TestPersonFilterByRelation(t *testing.T) {
 	if _, err := st.ListEntries(context.Background(), store.Filter{UserID: user, Person: "paul",
 		Relation: "sohn"}); !errors.Is(err, store.ErrInvalid) {
 		t.Errorf("unknown relation: %v", err)
+	}
+}
+
+func TestCorrectPersonInGroups(t *testing.T) {
+	st, user := setup(t)
+	e := classified(t, st, user, store.Classification{Persons: []store.Person{{Mention: "die Kinder",
+		Relation: "child"}}})
+	split := []store.Person{
+		{Mention: "die Kinder", Name: "Greta", Relation: "daughter", Group: "die Kinder"},
+		{Mention: "die Kinder", Name: "Max", Relation: "son", Group: "die Kinder"},
+	}
+	save(t, st, e, split, []store.GroupSplit{{Mention: "die Kinder", Members: kids}})
+	if _, err := st.Confirm(context.Background(), e.ID, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CorrectPerson(context.Background(), user, store.PersonCorrection{Name: "Max", Relation: "son",
+		NewName: "Maximilian", NewRelation: "son"}); err != nil {
+		t.Fatal(err)
+	}
+	got := groups(t, st, user)["kinder"].Members
+	want := []store.GroupMember{{Name: "Greta", Relation: "daughter"}, {Name: "Maximilian", Relation: "son"}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("group members: %+v", got)
+	}
+}
+
+func TestPersonPageMatchesWhatACorrectionChanges(t *testing.T) {
+	st, user := setup(t)
+	ctx := context.Background()
+	confirmWith(t, st, classified(t, st, user, store.Classification{}),
+		[]store.Person{{Mention: "Paul", Relation: "son"}})
+	confirmWith(t, st, classified(t, st, user, store.Classification{}),
+		[]store.Person{{Mention: "Paul", Name: "Paul Meier", Relation: "son"}})
+	page, err := st.ListEntries(ctx, store.Filter{UserID: user, Person: "Paul", Relation: "son"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := st.CorrectPerson(ctx, user, store.PersonCorrection{Name: "Paul", Relation: "son",
+		NewName: "Paulus", NewRelation: "son"})
+	if err != nil || len(page) != 1 || len(ids) != 1 || page[0].ID != ids[0] {
+		t.Errorf("page %d entries, correction %v: %v", len(page), ids, err)
 	}
 }

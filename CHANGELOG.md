@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-16
+
+### Fixed
+
+- Correcting a person on their page now also changes them in the remembered groups (such as “die Kinder”) and in
+  the journal files next to the recordings, and changes exactly the entries the page shows.
+
+- Going from one person's page to another no longer keeps the first person's name in the correction form, where
+  applying it would have renamed the wrong person.
+
+### Security
+
+- Password guessing is limited per account and overall, also when many tries arrive at once, and the password
+  change is limited the same way. Too many tries get “try again in … seconds” instead of a long wait for everyone.
+
+- Photos of entries are no longer kept in the browser cache, so they cannot be seen on a shared device after
+  logging out or after the entry stops being shared.
+
+- A failed upload no longer shows the server's internal error message.
+
 ## [0.14.0] - 2026-12-16
 
 ### Added

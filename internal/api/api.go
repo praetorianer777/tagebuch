@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -51,11 +50,15 @@ type Server struct {
 	// time.Local, as for the worker.
 	Location *time.Location
 
-	loginMu sync.Mutex
+	// Password checks: per account, and for all accounts together so many
+	// made-up names cannot keep the CPU busy with PBKDF2.
+	attempts, anyAttempt *limiter
 }
 
 // Handler returns the HTTP handler for the whole app.
 func (s *Server) Handler() http.Handler {
+	s.attempts = newLimiter(5, 20*time.Second)
+	s.anyAttempt = newLimiter(20, time.Second)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(securityHeaders)

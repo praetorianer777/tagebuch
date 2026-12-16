@@ -208,7 +208,7 @@ func (s *Server) immichThumbnail(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, http.StatusOK, nil, err)
 		return
 	}
-	s.servePhoto(w, r, c, chi.URLParam(r, "asset"))
+	s.servePhoto(w, r, c, chi.URLParam(r, "asset"), "private, max-age=86400")
 }
 
 // entryPhoto serves a photo linked to an entry to everyone who may read
@@ -233,12 +233,14 @@ func (s *Server) entryPhoto(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, http.StatusOK, nil, err)
 		return
 	}
-	s.servePhoto(w, r, c, asset)
+	// Not kept in the browser: whoever opens the app on a shared device
+	// later, or after the entry is no longer shared, would see it.
+	s.servePhoto(w, r, c, asset, "private, no-store")
 }
 
 var photoTypes = []string{"image/jpeg", "image/webp", "image/png", "image/avif", "image/heic"}
 
-func (s *Server) servePhoto(w http.ResponseWriter, r *http.Request, c *immich.Client, asset string) {
+func (s *Server) servePhoto(w http.ResponseWriter, r *http.Request, c *immich.Client, asset, cache string) {
 	size := "thumbnail"
 	if r.URL.Query().Get("size") == "preview" {
 		size = "preview"
@@ -258,7 +260,7 @@ func (s *Server) servePhoto(w http.ResponseWriter, r *http.Request, c *immich.Cl
 	}
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("Cache-Control", cache)
 	_, _ = io.Copy(w, io.LimitReader(body, 50<<20))
 }
 
