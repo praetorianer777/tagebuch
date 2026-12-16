@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/praetorianer777/tagebuch/internal/store"
 )
@@ -48,6 +49,17 @@ func TestFamilyQuestions(t *testing.T) {
 		http.StatusCreated, &q)
 	if q.Text != "Wie war deine Hochzeit?" || q.To.DisplayName != "Oma Hilde" || q.Answered {
 		t.Fatalf("asked: %+v", q)
+	}
+	select {
+	case n := <-e.asked:
+		if n.ID != q.ID || n.To.ID != oma.ID || n.From.DisplayName != "admin" {
+			t.Errorf("reported: %+v", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the new question was not reported")
+	}
+	if len(e.asked) != 0 {
+		t.Errorf("refused questions reported: %d", len(e.asked))
 	}
 
 	var qs store.Questions

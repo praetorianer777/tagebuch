@@ -324,7 +324,7 @@ export const en = {
   },
   reminder: {
     heading: 'Daily reminder',
-    hint: 'A notification on this device at the chosen time, unless you have already recorded something that day.',
+    hint: 'A notification on this device at the chosen time, unless you have already recorded something that day. It also tells you when someone in the family asks you a question.',
     time: 'Time',
     turnOn: 'Turn on',
     turnOff: 'Turn off',
@@ -336,6 +336,7 @@ export const en = {
     failed: (why: string) => `That did not work: ${why}`,
     notificationTitle: 'Tagebuch',
     notificationBody: 'What happened today? Tap to record.',
+    questionTitle: 'A question for you',
   },
   review: {
     heading: 'Review',

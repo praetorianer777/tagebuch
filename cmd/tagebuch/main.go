@@ -163,6 +163,7 @@ func run(log *slog.Logger) error {
 			Log:            log,
 			Wake:           w.Wake,
 			VAPIDPublicKey: vapid.Public,
+			Asked:          reminders.Asked,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

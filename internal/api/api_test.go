@@ -56,6 +56,8 @@ type env struct {
 	worker *worker.Worker
 	store  *store.Store
 	root   string
+	// asked receives the questions the server reported as new.
+	asked chan store.Question
 }
 
 // client is one browser with its own login.
@@ -92,7 +94,9 @@ func newEnv(t *testing.T) *env {
 		services.STTURL: "http://127.0.0.1:1", services.STTModel: "whisper", services.LLMAPI: "ollama",
 		services.LLMURL: llm.URL, services.LLMModel: "qwen", services.LLMKey: "geheim",
 	}}
+	asked := make(chan store.Question, 10)
 	s := &Server{
+		Asked:   func(_ context.Context, q store.Question) { asked <- q },
 		Version: "1.2.3",
 		Store:   st, Archive: arch, DataDir: dir, Services: svc, MaxUpload: 1 << 20, Log: log, Wake: func() {},
 		Bridge:         &bridge.Bridge{Store: st, Settings: svc.Current, AudioPath: arch.Path, Location: time.UTC},
@@ -101,7 +105,7 @@ func newEnv(t *testing.T) *env {
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, worker: w, store: st, root: arch.Root}
+	return &env{t: t, srv: srv, worker: w, store: st, root: arch.Root, asked: asked}
 }
 
 func (e *env) client() *client {

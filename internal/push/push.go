@@ -1,5 +1,5 @@
-// Package push sends the daily reminder to record as a Web Push
-// notification (RFC 8291 encryption, RFC 8292 VAPID).
+// Package push sends the daily reminder to record, and questions from the
+// family, as Web Push notifications (RFC 8291 encryption, RFC 8292 VAPID).
 package push
 
 import (
@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -98,7 +99,9 @@ func (r *Reminders) Tick(ctx context.Context) error {
 			return err
 		}
 		if !recorded {
-			gone, err := r.send(ctx, rem)
+			gone, err := r.send(ctx, rem, notification{Title: rem.Title, Body: rem.Body, URL: "/", Tag: "reminder"},
+				// A reminder delivered hours late is pointless.
+				4*60*60, "reminder")
 			if gone {
 				r.Log.Info("push subscription gone, removed", "user", rem.UserID)
 				if err := r.Store.RemoveSubscription(ctx, rem.Endpoint); err != nil {
@@ -119,10 +122,61 @@ func (r *Reminders) Tick(ctx context.Context) error {
 	return nil
 }
 
-// send delivers one reminder; gone reports that the push service no longer
-// knows the subscription.
-func (r *Reminders) send(ctx context.Context, rem store.Reminder) (gone bool, err error) {
-	payload, err := json.Marshal(map[string]string{"title": rem.Title, "body": rem.Body, "url": "/"})
+// Asked tells every device of the question's recipient that has the
+// reminder on. It runs after the question is saved, so failures are only
+// logged.
+func (r *Reminders) Asked(ctx context.Context, q store.Question) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	list, err := r.Store.RemindersOf(ctx, q.To.ID)
+	if err != nil {
+		r.Log.Error("question push", "err", err)
+		return
+	}
+	n := notification{
+		Body: q.From.DisplayName + ": " + shorten(q.Text, 200),
+		URL:  "/?question=" + strconv.FormatInt(q.ID, 10),
+		Tag:  "question-" + strconv.FormatInt(q.ID, 10),
+	}
+	for _, rem := range list {
+		n.Title = rem.QuestionTitle
+		// A question keeps for a week; the topic lets a later one not
+		// replace it while the device is offline.
+		gone, err := r.send(ctx, rem, n, 7*24*60*60, "q"+strconv.FormatInt(q.ID, 10))
+		switch {
+		case gone:
+			r.Log.Info("push subscription gone, removed", "user", rem.UserID)
+			if err := r.Store.RemoveSubscription(ctx, rem.Endpoint); err != nil {
+				r.Log.Error("question push", "err", err)
+			}
+		case err != nil:
+			r.Log.Warn("sending question failed", "user", rem.UserID, "err", err)
+		}
+	}
+}
+
+func shorten(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return strings.TrimSpace(string(runes[:max-1])) + "…"
+}
+
+// notification is what the service worker shows.
+type notification struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	URL   string `json:"url"`
+	Tag   string `json:"tag"`
+}
+
+// send delivers one notification to a device; gone reports that the push
+// service no longer knows the subscription.
+func (r *Reminders) send(ctx context.Context, rem store.Reminder, n notification, ttl int, topic string) (gone bool,
+	err error,
+) {
+	payload, err := json.Marshal(n)
 	if err != nil {
 		return false, err
 	}
@@ -133,10 +187,9 @@ func (r *Reminders) send(ctx context.Context, rem store.Reminder) (gone bool, er
 			Subscriber:      subscriber(rem.Origin),
 			VAPIDPublicKey:  r.Keys.Public,
 			VAPIDPrivateKey: r.Keys.Private,
-			// A reminder delivered hours late is pointless.
-			TTL:     4 * 60 * 60,
-			Urgency: webpush.UrgencyNormal,
-			Topic:   "reminder",
+			TTL:             ttl,
+			Urgency:         webpush.UrgencyNormal,
+			Topic:           topic,
 		})
 	if err != nil {
 		return false, err

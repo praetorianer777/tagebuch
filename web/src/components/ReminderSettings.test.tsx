@@ -81,6 +81,7 @@ describe('ReminderSettings', () => {
       timeZone: 'Europe/Berlin',
       title: 'Tagebuch',
       body: 'What happened today? Tap to record.',
+      questionTitle: 'A question for you',
     })
     expect(requests.at(-1)?.path).toBe(`/api/me/reminder?endpoint=${encodeURIComponent(endpoint)}`)
 

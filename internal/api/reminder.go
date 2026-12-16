@@ -63,6 +63,8 @@ func (s *Server) putReminder(w http.ResponseWriter, r *http.Request) {
 		TimeZone string `json:"timeZone"`
 		Title    string `json:"title"`
 		Body     string `json:"body"`
+		// QuestionTitle heads notifications of questions from the family.
+		QuestionTitle string `json:"questionTitle"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -76,16 +78,17 @@ func (s *Server) putReminder(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	rem, err := s.Store.SaveReminder(r.Context(), store.Reminder{
-		Endpoint: in.Subscription.Endpoint,
-		UserID:   userFrom(r).ID,
-		P256dh:   in.Subscription.Keys.P256dh,
-		Auth:     in.Subscription.Keys.Auth,
-		Time:     in.Time,
-		TimeZone: in.TimeZone,
-		Origin:   scheme + "://" + r.Host,
-		Title:    strings.TrimSpace(in.Title),
-		Body:     strings.TrimSpace(in.Body),
-		LastDay:  push.InitialDay(s.now(), in.TimeZone, in.Time),
+		Endpoint:      in.Subscription.Endpoint,
+		UserID:        userFrom(r).ID,
+		P256dh:        in.Subscription.Keys.P256dh,
+		Auth:          in.Subscription.Keys.Auth,
+		Time:          in.Time,
+		TimeZone:      in.TimeZone,
+		Origin:        scheme + "://" + r.Host,
+		Title:         strings.TrimSpace(in.Title),
+		Body:          strings.TrimSpace(in.Body),
+		QuestionTitle: strings.TrimSpace(in.QuestionTitle),
+		LastDay:       push.InitialDay(s.now(), in.TimeZone, in.Time),
 	})
 	if err != nil {
 		s.respond(w, 0, nil, err)
