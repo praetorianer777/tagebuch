@@ -19,7 +19,10 @@ export function JournalTabs({
   if (scope === 'family') tabs.push({ key: 'questions', label: t.questions.tab, to: '/questions' })
   if (scope === 'mine') tabs.push({ key: 'insights', label: t.insights.tab, to: '/insights' })
   return (
-    <nav aria-label={t.people.tabs} className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4">
+    <nav
+      aria-label={t.people.tabs}
+      className="scrollbar-none -mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line px-4"
+    >
       {tabs.map((tab) => (
         <Link
           key={tab.key}

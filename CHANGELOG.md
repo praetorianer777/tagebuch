@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The tabs under the header no longer show a small scrollbar on the desktop, and the journal filters wrap onto a
+  second line where there is room instead of scrolling sideways.
+
+- The moods on a person's page are always in the order positive, neutral, negative.
+
+- “Neutral” in the mood charts is darker in the light theme and lighter in the dark theme, so it stands out from
+  the background (3:1), and “Correct name or relation” is as easy to tap as other controls.
+
 ## [0.14.1] - 2026-12-16
 
 ### Fixed
