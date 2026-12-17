@@ -20,7 +20,7 @@ export function People() {
     <section className="space-y-4">
       <JournalTabs scope={scope} current="people" />
       <h1 className={pageTitle}>{t.people.heading}</h1>
-      <fieldset className="flex gap-2">
+      <fieldset className="flex gap-2 lg:max-w-md">
         <legend className="sr-only">{t.people.scope}</legend>
         {(['mine', 'family'] as const).map((s) => (
           <button
@@ -38,9 +38,14 @@ export function People() {
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && list.data.length === 0 && <p className="text-muted">{t.people.none}</p>}
       {list.isSuccess && list.data.length > 0 && (
-        <ul className={`${card} divide-y divide-line overflow-hidden`}>
+        <ul
+          className={`${card} divide-y divide-line overflow-hidden lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none xl:grid-cols-3`}
+        >
           {list.data.map((p) => (
-            <li key={`${p.name.toLowerCase()}/${p.relation}`}>
+            <li
+              key={`${p.name.toLowerCase()}/${p.relation}`}
+              className="lg:overflow-hidden lg:rounded-2xl lg:border lg:border-line lg:bg-surface lg:shadow-sm lg:shadow-slate-900/5"
+            >
               <Link
                 to={personPage(scope, p.name, p.relation)}
                 className="flex min-h-16 items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2"

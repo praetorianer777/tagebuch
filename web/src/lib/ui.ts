@@ -25,6 +25,12 @@ export const hint = 'text-sm text-muted'
 
 export const sectionLabel = 'text-sm font-semibold tracking-wide text-muted uppercase'
 
+/** Two columns from lg on, one below the other on a phone. */
+export const twoColumns = 'space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10 lg:space-y-0'
+
+/** From lg on: a sticky column on the left (filters, a summary) next to the content. */
+export const sidebarGrid = 'lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-10'
+
 export const pageTitle = 'font-display text-[1.75rem] leading-tight font-semibold'
 
 export const checkRow = 'flex min-h-11 cursor-pointer items-center gap-3 py-2'

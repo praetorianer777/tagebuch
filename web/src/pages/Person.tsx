@@ -9,7 +9,7 @@ import { formatDay, moodOf, personPage, placeLink, relationLabel, relations } fr
 import { MeContext } from '../lib/me'
 import { prompts } from '../lib/prompts'
 import { timeline } from '../lib/timeline'
-import { card, chip, field, hint, pageTitle, primary, secondary, textButton } from '../lib/ui'
+import { card, chip, field, hint, pageTitle, primary, secondary, sidebarGrid, textButton } from '../lib/ui'
 
 const DIARY_SHOWN = 20
 
@@ -99,104 +99,112 @@ export function Person() {
   }
 
   return (
-    <section className="space-y-6">
-      <Link to={scope === 'family' ? '/people?scope=family' : '/people'} className={`${textButton} -ml-2 text-accent`}>
-        {t.person.back}
-      </Link>
-      <div className="space-y-1">
-        <h1 className={pageTitle}>{name}</h1>
-        <p className="text-muted">{relationLabel(t, relation)}</p>
-        {first && latest && (
-          <p className={hint}>
-            {t.person.summary(
-              entries.length,
-              formatDay(first.recordedAt, t.locale),
-              formatDay(latest.recordedAt, t.locale),
-            )}
-          </p>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {scope === 'mine' && (
-          <Link to={`/?${new URLSearchParams({ prompt: tellAbout })}`} className={primary}>
-            {t.person.tell(name)}
-          </Link>
-        )}
-        {member && member.id !== me?.id && (
-          <Link to={`/questions?to=${member.id}`} className={secondary}>
-            {t.person.ask(name)}
-          </Link>
-        )}
-      </div>
-
-      {changed !== undefined && <p role="status">{t.person.changed(changed)}</p>}
-      {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
-      {list.isSuccess && entries.length === 0 && <p className="text-muted">{t.person.none}</p>}
-
-      {entries.length > 0 && (
-        <div className={`${card} space-y-3 p-4`}>
-          {moodCounts.size > 0 && (
-            <Row label={t.person.moods}>
-              {moodOrder
-                .filter((mood) => moodCounts.has(mood))
-                .map((mood) => [mood, moodCounts.get(mood) ?? 0] as const)
-                .map(([mood, n]) => (
-                  <span key={mood} className={`rounded-full px-3 py-1 text-sm ${moodOf(mood)?.className ?? ''}`}>
-                    {t.moods[mood as keyof typeof t.moods] ?? mood} · {n}
-                  </span>
-                ))}
-            </Row>
+    <section className={`space-y-6 lg:space-y-0 ${sidebarGrid}`}>
+      <div className="space-y-6">
+        <Link
+          to={scope === 'family' ? '/people?scope=family' : '/people'}
+          className={`${textButton} -ml-2 text-accent`}
+        >
+          {t.person.back}
+        </Link>
+        <div className="space-y-1">
+          <h1 className={pageTitle}>{name}</h1>
+          <p className="text-muted">{relationLabel(t, relation)}</p>
+          {first && latest && (
+            <p className={hint}>
+              {t.person.summary(
+                entries.length,
+                formatDay(first.recordedAt, t.locale),
+                formatDay(latest.recordedAt, t.locale),
+              )}
+            </p>
           )}
-          <Tallies label={t.person.together} list={top(together)} />
-          <Tallies label={t.person.places} list={top(places)} />
-          <Tallies label={t.person.topics} list={top(topics)} />
         </div>
-      )}
 
-      {memories.length > 0 && (
-        <section aria-labelledby="person-memories" className="space-y-3">
-          <h2 id="person-memories" className="text-lg font-semibold">
-            {t.person.memories}
-          </h2>
-          {timeline(memories).map((d) => (
-            <div key={d.decade ?? 'undated'} className="space-y-3">
-              <p className="text-sm font-medium text-muted">
-                {d.decade === null ? t.timeline.undated : t.timeline.decade(d.decade)}
-              </p>
-              {d.entries.map((e) => (
-                <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} />
-              ))}
-            </div>
-          ))}
-        </section>
-      )}
-
-      {diary.length > 0 && (
-        <section aria-labelledby="person-diary" className="space-y-3">
-          <h2 id="person-diary" className="text-lg font-semibold">
-            {t.person.diary}
-          </h2>
-          {diary.slice(0, DIARY_SHOWN).map((e) => (
-            <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} />
-          ))}
-          {diary.length > DIARY_SHOWN && (
-            <Link
-              to={`${scope === 'family' ? '/family' : '/journal'}?${new URLSearchParams({ person: name })}`}
-              className={`${textButton} -ml-2 text-accent`}
-            >
-              {t.person.allDiary(diary.length)}
+        <div className="flex flex-wrap gap-2">
+          {scope === 'mine' && (
+            <Link to={`/?${new URLSearchParams({ prompt: tellAbout })}`} className={primary}>
+              {t.person.tell(name)}
             </Link>
           )}
-        </section>
-      )}
+          {member && member.id !== me?.id && (
+            <Link to={`/questions?to=${member.id}`} className={secondary}>
+              {t.person.ask(name)}
+            </Link>
+          )}
+        </div>
 
-      {others.length > 0 && <Shared name={name} entries={others} />}
+        {changed !== undefined && <p role="status">{t.person.changed(changed)}</p>}
 
-      {/* Keyed by the person: the page stays mounted when a link opens another person, and the form must not keep the previous one's name. */}
-      {scope === 'mine' && entries.length > 0 && (
-        <Correct key={`${name}/${relation}`} name={name} relation={relation} />
-      )}
+        {entries.length > 0 && (
+          <div className={`${card} space-y-3 p-4`}>
+            {moodCounts.size > 0 && (
+              <Row label={t.person.moods}>
+                {moodOrder
+                  .filter((mood) => moodCounts.has(mood))
+                  .map((mood) => [mood, moodCounts.get(mood) ?? 0] as const)
+                  .map(([mood, n]) => (
+                    <span key={mood} className={`rounded-full px-3 py-1 text-sm ${moodOf(mood)?.className ?? ''}`}>
+                      {t.moods[mood as keyof typeof t.moods] ?? mood} · {n}
+                    </span>
+                  ))}
+              </Row>
+            )}
+            <Tallies label={t.person.together} list={top(together)} />
+            <Tallies label={t.person.places} list={top(places)} />
+            <Tallies label={t.person.topics} list={top(topics)} />
+          </div>
+        )}
+
+        {/* Keyed by the person: the page stays mounted when a link opens another person, and the form must not keep the previous one's name. */}
+        {scope === 'mine' && entries.length > 0 && (
+          <Correct key={`${name}/${relation}`} name={name} relation={relation} />
+        )}
+      </div>
+
+      <div className="space-y-6 lg:max-w-2xl">
+        {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
+        {list.isSuccess && entries.length === 0 && <p className="text-muted">{t.person.none}</p>}
+
+        {memories.length > 0 && (
+          <section aria-labelledby="person-memories" className="space-y-3">
+            <h2 id="person-memories" className="text-lg font-semibold">
+              {t.person.memories}
+            </h2>
+            {timeline(memories).map((d) => (
+              <div key={d.decade ?? 'undated'} className="space-y-3">
+                <p className="text-sm font-medium text-muted">
+                  {d.decade === null ? t.timeline.undated : t.timeline.decade(d.decade)}
+                </p>
+                {d.entries.map((e) => (
+                  <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} />
+                ))}
+              </div>
+            ))}
+          </section>
+        )}
+
+        {diary.length > 0 && (
+          <section aria-labelledby="person-diary" className="space-y-3">
+            <h2 id="person-diary" className="text-lg font-semibold">
+              {t.person.diary}
+            </h2>
+            {diary.slice(0, DIARY_SHOWN).map((e) => (
+              <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} />
+            ))}
+            {diary.length > DIARY_SHOWN && (
+              <Link
+                to={`${scope === 'family' ? '/family' : '/journal'}?${new URLSearchParams({ person: name })}`}
+                className={`${textButton} -ml-2 text-accent`}
+              >
+                {t.person.allDiary(diary.length)}
+              </Link>
+            )}
+          </section>
+        )}
+
+        {others.length > 0 && <Shared name={name} entries={others} />}
+      </div>
     </section>
   )
 }
