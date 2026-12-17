@@ -298,6 +298,8 @@ export const en = {
     connected: (name: string) => `Connected as ${name}.`,
     broken: 'The saved key no longer works. Enter a new one.',
     disconnect: 'Disconnect',
+    own: 'Your own API key',
+    addressFirst: 'Save the Immich address first; then you can enter your API key here.',
   },
   photos: {
     heading: 'Photos',
@@ -697,7 +699,7 @@ export const en = {
       immichUrl: 'Address',
     } as Record<string, string>,
     immichHint:
-      'Photos from Immich can be linked to entries. Each person enters their own Immich API key under ⚙ → Me. Immich 1.120 or later.',
+      'Photos from Immich can be linked to entries. Save the address here; then each person enters their own API key: you right below, the others under ⚙ → Me. Immich 1.120 or later.',
     immichOk: (version: string) => `Immich ${version} answers.`,
     gotreeHint:
       'Family entries can be sent to GoTree as stories. In GoTree, create a token under Settings → API tokens: preset “edit”, or custom with stories and media write, persons and tree read, private, and own content only. GoTree needs a version after 0.1.0.',

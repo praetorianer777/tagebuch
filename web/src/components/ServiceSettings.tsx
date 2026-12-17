@@ -5,6 +5,7 @@ import { useI18n } from '../i18n'
 import type { Messages } from '../i18n/en'
 import { errorText } from '../lib/errors'
 import { card, field, hint, primary, textButton } from '../lib/ui'
+import { ImmichSettings } from './ImmichSettings'
 
 const groups = [
   { service: 'stt', names: ['sttUrl', 'sttModel', 'sttLanguage', 'sttKey'] },
@@ -73,6 +74,8 @@ function ServiceForm({ service, settings }: { service: Service; settings: Settin
     },
     onSuccess: (data) => {
       qc.setQueryData(['settings'], data)
+      void qc.invalidateQueries({ queryKey: ['immich-me'] })
+      void qc.invalidateQueries({ queryKey: ['gotree-me'] })
       setValues(formValues(data.filter((x) => names.includes(x.name))))
       setResetSecrets([])
     },
@@ -175,6 +178,11 @@ function ServiceForm({ service, settings }: { service: Service; settings: Settin
           <ServiceTest service={service} />
         </div>
       </form>
+      {service === 'immich' && (
+        <div className="border-t border-line p-4">
+          <ImmichSettings inline />
+        </div>
+      )}
     </details>
   )
 }

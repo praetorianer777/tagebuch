@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Admins find their own Immich API key right below the Immich address in the services settings, not only on the
+  “Me” tab, and the field appears as soon as the address is saved.
+
 ## [0.15.0] - 2026-12-17
 
 ### Changed
