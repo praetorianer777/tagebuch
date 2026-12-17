@@ -13,6 +13,9 @@ import { card, chip, field, hint, pageTitle, primary, secondary, textButton } fr
 
 const DIARY_SHOWN = 20
 
+/** As in the mood charts. */
+const moodOrder = ['positive', 'informative', 'negative']
+
 interface Tally {
   key: string
   label: string
@@ -135,11 +138,14 @@ export function Person() {
         <div className={`${card} space-y-3 p-4`}>
           {moodCounts.size > 0 && (
             <Row label={t.person.moods}>
-              {[...moodCounts].map(([mood, n]) => (
-                <span key={mood} className={`rounded-full px-3 py-1 text-sm ${moodOf(mood)?.className ?? ''}`}>
-                  {t.moods[mood as keyof typeof t.moods] ?? mood} · {n}
-                </span>
-              ))}
+              {moodOrder
+                .filter((mood) => moodCounts.has(mood))
+                .map((mood) => [mood, moodCounts.get(mood) ?? 0] as const)
+                .map(([mood, n]) => (
+                  <span key={mood} className={`rounded-full px-3 py-1 text-sm ${moodOf(mood)?.className ?? ''}`}>
+                    {t.moods[mood as keyof typeof t.moods] ?? mood} · {n}
+                  </span>
+                ))}
             </Row>
           )}
           <Tallies label={t.person.together} list={top(together)} />
@@ -258,7 +264,7 @@ function Correct({ name, relation }: { name: string; relation: string }) {
   }
   return (
     <details className={`${card} p-4`}>
-      <summary className="cursor-pointer font-medium">{t.person.correct}</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center font-medium">{t.person.correct}</summary>
       <form onSubmit={submit} className="mt-3 space-y-3">
         <p className={hint}>{t.person.correctHint}</p>
         <label className="block space-y-1">

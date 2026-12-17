@@ -111,6 +111,11 @@ describe('Person', () => {
     )
     expect(screen.getByRole('link', { name: 'Bremen · 2' })).toBeInTheDocument()
     expect(screen.getByText('Positive · 2')).toBeInTheDocument()
+    // The newest entry is negative, but the order is always positive, neutral, negative.
+    expect(screen.getAllByText(/^(Positive|Neutral|Negative) · \d+$/).map((e) => e.textContent)).toEqual([
+      'Positive · 2',
+      'Negative · 1',
+    ])
     expect(
       within(screen.getByRole('region', { name: 'Memories' })).getByText('Pauls erster Schultag'),
     ).toBeInTheDocument()

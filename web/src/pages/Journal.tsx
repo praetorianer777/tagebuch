@@ -93,7 +93,7 @@ export function Journal({ scope }: { scope: Scope }) {
         </div>
       )}
       {/* One scrollable row, so the filters take a single line on a phone. */}
-      <fieldset className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1">
+      <fieldset className="scrollbar-none -mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
         <legend className="sr-only">{t.journal.filters}</legend>
         {moods.map((m) => (
           <button
