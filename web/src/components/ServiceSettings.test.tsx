@@ -137,3 +137,30 @@ describe('ServiceSettings', () => {
     expect(screen.getByRole('button', { name: 'Download model' })).toBeEnabled()
   })
 })
+
+describe('ServiceSettings for Immich', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('offers the own API key right below the address once it is saved', async () => {
+    let url = ''
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string, init?: RequestInit) => {
+        if (path === '/api/me/immich') return json({ configured: url !== '', connected: false })
+        if (init?.method === 'PUT') url = JSON.parse(String(init.body)).immichUrl ?? url
+        return json([s('immichUrl', { value: url, overridden: url !== '', set: url !== '' })])
+      }),
+    )
+    localStorage.setItem('tagebuch.language', 'en')
+    render(<ServiceSettings />, { wrapper })
+    fireEvent.click(await screen.findByText('Immich (photos)'))
+    expect(await screen.findByText(/Save the Immich address first/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
+
+    const address = screen.getByLabelText('Address')
+    fireEvent.change(address, { target: { value: 'http://immich:2283' } })
+    fireEvent.submit(address.closest('form') as HTMLFormElement)
+    expect(await screen.findByLabelText('API key')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Your own API key' })).toBeInTheDocument()
+  })
+})

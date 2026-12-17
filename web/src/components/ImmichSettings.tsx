@@ -5,8 +5,12 @@ import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { card, field, hint, primary, textButton } from '../lib/ui'
 
-/** Connects the account's own Immich library with an API key; shown once an admin set Immich up. */
-export function ImmichSettings() {
+/**
+ * Connects the account's own Immich library with an API key; shown once an
+ * admin set Immich up. In the admin's Immich settings it sits right below
+ * the address (inline), since the key belongs to the account, not the server.
+ */
+export function ImmichSettings({ inline = false }: { inline?: boolean }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const state = useQuery({ queryKey: ['immich-me'], queryFn: ({ signal }) => api.immichMe(signal) })
@@ -17,15 +21,21 @@ export function ImmichSettings() {
   }
   const connect = useMutation({ mutationFn: api.setImmichKey, onSuccess: done })
   const disconnect = useMutation({ mutationFn: api.clearImmichKey, onSuccess: done })
-  if (!state.data?.configured) return null
+  if (!state.data?.configured) {
+    return inline && state.isSuccess ? <p className={hint}>{t.immich.addressFirst}</p> : null
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (key.trim()) connect.mutate(key.trim())
   }
   const s = state.data
   return (
-    <section className={`${card} space-y-3 p-4`}>
-      <h2 className="text-lg font-semibold">{t.immich.heading}</h2>
+    <section className={inline ? 'space-y-3' : `${card} space-y-3 p-4`}>
+      {inline ? (
+        <h3 className="font-semibold">{t.immich.own}</h3>
+      ) : (
+        <h2 className="text-lg font-semibold">{t.immich.heading}</h2>
+      )}
       {s.connected ? (
         <div className="flex flex-wrap items-center gap-x-3">
           <p role="status">{t.immich.connected(s.name ?? '')}</p>

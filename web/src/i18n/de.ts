@@ -302,6 +302,8 @@ export const de: Messages = {
     connected: (name) => `Verbunden als ${name}.`,
     broken: 'Der gespeicherte Schlüssel funktioniert nicht mehr. Gib einen neuen ein.',
     disconnect: 'Trennen',
+    own: 'Dein eigener API-Schlüssel',
+    addressFirst: 'Speichere zuerst die Immich-Adresse, dann kannst du hier deinen API-Schlüssel eintragen.',
   },
   photos: {
     heading: 'Fotos',
@@ -697,7 +699,7 @@ export const de: Messages = {
       immichUrl: 'Adresse',
     },
     immichHint:
-      'Fotos aus Immich lassen sich an Einträge hängen. Jede Person hinterlegt dafür unter ⚙ → Ich ihren eigenen Immich-API-Schlüssel. Ab Immich 1.120.',
+      'Fotos aus Immich lassen sich an Einträge hängen. Speichere hier die Adresse; danach trägt jede Person ihren eigenen API-Schlüssel ein: du gleich hier darunter, die anderen unter ⚙ → Ich. Ab Immich 1.120.',
     immichOk: (version) => `Immich ${version} antwortet.`,
     gotreeHint:
       'Familieneinträge lassen sich als Geschichten an GoTree senden. Lege dafür in GoTree unter Einstellungen → API-Tokens ein Token an: Vorlage „Bearbeiten“, oder eigene Rechte mit Geschichten und Medien schreiben, Personen und Stammbaum lesen, privat und nur eigene Inhalte. GoTree braucht eine Version nach 0.1.0.',
