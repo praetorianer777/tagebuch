@@ -6,7 +6,7 @@ import { JournalTabs } from '../components/JournalTabs'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { formatDay } from '../lib/labels'
-import { card, field, hint, pageTitle, primary, sectionLabel, shortTextArea, textButton } from '../lib/ui'
+import { card, field, hint, pageTitle, primary, sectionLabel, shortTextArea, textButton, twoColumns } from '../lib/ui'
 
 export function Questions() {
   const { t } = useI18n()
@@ -48,7 +48,7 @@ export function Questions() {
       {members.isSuccess && members.data.length === 0 ? (
         <p className="text-muted">{t.questions.nobody}</p>
       ) : (
-        <form onSubmit={submit} className={`${card} space-y-3 p-4`}>
+        <form onSubmit={submit} className={`${card} space-y-3 p-4 lg:max-w-2xl`}>
           <h2 className="text-lg font-semibold">{t.questions.ask}</h2>
           <label className="block space-y-1">
             <span className="text-sm font-medium">{t.questions.to}</span>
@@ -87,62 +87,66 @@ export function Questions() {
       {failed && <p role="alert">{errorText(t, failed)}</p>}
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
 
-      <section aria-labelledby="received" className="space-y-3">
-        <h2 id="received" className={sectionLabel}>
-          {t.questions.received}
-        </h2>
-        {list.isSuccess && list.data.received.length === 0 && <p className="text-muted">{t.questions.noneReceived}</p>}
-        {list.data?.received.map((q) => (
-          <QuestionCard key={q.id} q={q} who={t.questions.from(q.from.displayName)}>
-            {q.answered ? (
-              <Answers q={q} />
-            ) : q.declined ? (
-              <>
-                <span className="text-muted">{t.questions.declined}</span>
-                <button
-                  type="button"
-                  className={`${textButton} text-accent`}
-                  onClick={() => decline.mutate({ id: q.id, declined: false })}
-                >
-                  {t.questions.undecline}
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to={`/?question=${q.id}`} className={primary}>
-                  {t.questions.answer}
-                </Link>
-                <button
-                  type="button"
-                  className={`${textButton} text-muted`}
-                  onClick={() => decline.mutate({ id: q.id, declined: true })}
-                >
-                  {t.questions.decline}
-                </button>
-              </>
-            )}
-          </QuestionCard>
-        ))}
-      </section>
+      <div className={twoColumns}>
+        <section aria-labelledby="received" className="space-y-3">
+          <h2 id="received" className={sectionLabel}>
+            {t.questions.received}
+          </h2>
+          {list.isSuccess && list.data.received.length === 0 && (
+            <p className="text-muted">{t.questions.noneReceived}</p>
+          )}
+          {list.data?.received.map((q) => (
+            <QuestionCard key={q.id} q={q} who={t.questions.from(q.from.displayName)}>
+              {q.answered ? (
+                <Answers q={q} />
+              ) : q.declined ? (
+                <>
+                  <span className="text-muted">{t.questions.declined}</span>
+                  <button
+                    type="button"
+                    className={`${textButton} text-accent`}
+                    onClick={() => decline.mutate({ id: q.id, declined: false })}
+                  >
+                    {t.questions.undecline}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link to={`/?question=${q.id}`} className={primary}>
+                    {t.questions.answer}
+                  </Link>
+                  <button
+                    type="button"
+                    className={`${textButton} text-muted`}
+                    onClick={() => decline.mutate({ id: q.id, declined: true })}
+                  >
+                    {t.questions.decline}
+                  </button>
+                </>
+              )}
+            </QuestionCard>
+          ))}
+        </section>
 
-      <section aria-labelledby="asked" className="space-y-3">
-        <h2 id="asked" className={sectionLabel}>
-          {t.questions.asked}
-        </h2>
-        {list.isSuccess && list.data.asked.length === 0 && <p className="text-muted">{t.questions.noneAsked}</p>}
-        {list.data?.asked.map((q) => (
-          <QuestionCard key={q.id} q={q} who={t.questions.toName(q.to.displayName)}>
-            {q.answers.length > 0 ? (
-              <Answers q={q} />
-            ) : (
-              <span className="text-muted">{q.declined ? t.questions.declined : t.questions.waiting}</span>
-            )}
-            <button type="button" className={`${textButton} text-muted`} onClick={() => withdraw.mutate(q.id)}>
-              {t.questions.withdraw}
-            </button>
-          </QuestionCard>
-        ))}
-      </section>
+        <section aria-labelledby="asked" className="space-y-3">
+          <h2 id="asked" className={sectionLabel}>
+            {t.questions.asked}
+          </h2>
+          {list.isSuccess && list.data.asked.length === 0 && <p className="text-muted">{t.questions.noneAsked}</p>}
+          {list.data?.asked.map((q) => (
+            <QuestionCard key={q.id} q={q} who={t.questions.toName(q.to.displayName)}>
+              {q.answers.length > 0 ? (
+                <Answers q={q} />
+              ) : (
+                <span className="text-muted">{q.declined ? t.questions.declined : t.questions.waiting}</span>
+              )}
+              <button type="button" className={`${textButton} text-muted`} onClick={() => withdraw.mutate(q.id)}>
+                {t.questions.withdraw}
+              </button>
+            </QuestionCard>
+          ))}
+        </section>
+      </div>
     </section>
   )
 }

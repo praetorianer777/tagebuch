@@ -8,7 +8,7 @@ export function MoodBadge({ mood }: { mood: string }) {
   const { t } = useI18n()
   const m = moodOf(mood)
   if (!m) return null
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${m.className}`}>{t.moods[m.value]}</span>
+  return <span className={`rounded-full px-2 py-0.5 text-badge font-medium ${m.className}`}>{t.moods[m.value]}</span>
 }
 
 /** "Memory · about 1940" for memories; nothing for diary entries. */
@@ -17,13 +17,13 @@ export function MemoryBadge({ kind, period }: { kind: string; period: string }) 
   if (kind !== 'memory') return null
   const when = formatPeriod(period, t.locale) || period
   return (
-    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-strong">
+    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-badge font-medium text-accent-strong">
       {when ? `${t.kinds.memory} · ${when}` : t.kinds.memory}
     </span>
   )
 }
 
-const topicBadge = 'rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted'
+const topicBadge = 'rounded-full border border-line px-2 py-0.5 text-badge font-medium text-muted'
 
 /** The first two topics and how many more there are, to keep cards calm. */
 export function TopicBadges({ topics }: { topics: string[] }) {
@@ -101,19 +101,19 @@ export function EntryCard({
         </Heading>
         <MoodBadge mood={entry.mood} />
         {entry.shared && !showAuthor && (
-          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-900/50 dark:text-violet-100">
+          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-badge font-medium text-violet-900 dark:bg-violet-900/50 dark:text-violet-100">
             {t.card.shared}
           </span>
         )}
         {entry.family && (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-badge font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">
             {t.card.family}
           </span>
         )}
         <MemoryBadge kind={entry.kind} period={entry.period} />
         {entry.gotree && (
           <span
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+            className={`rounded-full px-2 py-0.5 text-badge font-medium ${
               entry.gotree.changed
                 ? 'border border-amber-500 text-amber-900 dark:text-amber-100'
                 : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100'

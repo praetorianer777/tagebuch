@@ -140,8 +140,30 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   const tab = ['/people', '/person', '/timeline'].includes(location.pathname)
   const familyTab = tab && new URLSearchParams(location.search).get('scope') === 'family'
   const journalActive = (tab && !familyTab) || location.pathname === '/insights'
-  // Pages with a two-column layout use the width of a large screen.
-  const wide = location.pathname.startsWith('/entry/') || location.pathname === '/insights'
+  // Recording and the account are single forms; every other page uses the
+  // width of a large screen.
+  const narrow = ['/', '/account'].includes(location.pathname)
+  const nav = (layout: 'bar' | 'top') => (
+    <>
+      <NavItem layout={layout} to="/" end icon="mic" label={t.app.record} />
+      <NavItem
+        layout={layout}
+        to="/review"
+        icon="check"
+        label={t.app.review}
+        badge={toReview > 0 ? toReview : undefined}
+        extra={toReview > 0 ? t.app.open(toReview) : undefined}
+      />
+      <NavItem layout={layout} to="/journal" icon="book" label={t.app.journal} alsoActive={journalActive} />
+      <NavItem
+        layout={layout}
+        to="/family"
+        icon="family"
+        label={t.app.family}
+        alsoActive={familyTab || location.pathname === '/questions'}
+      />
+    </>
+  )
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -163,10 +185,11 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
         </div>
       )}
       <header className="sticky top-0 z-10 border-b border-line bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div
-          className={`mx-auto flex h-14 items-center justify-between gap-3 px-4 ${wide ? 'max-w-xl lg:max-w-6xl' : 'max-w-xl'}`}
-        >
+        <div className={`mx-auto flex h-14 items-center justify-between gap-3 px-4 ${frame}`}>
           <span className="font-display text-xl font-semibold text-ink">Tagebuch</span>
+          <nav aria-label={t.app.nav} className="hidden h-full flex-1 items-stretch gap-1 pl-6 lg:flex">
+            {nav('top')}
+          </nav>
           <Link
             to="/account"
             aria-label={t.app.account(me.displayName)}
@@ -183,8 +206,8 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
         </div>
       </header>
       <main
-        className={`mx-auto w-full flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] ${
-          wide ? 'max-w-xl lg:max-w-6xl' : 'max-w-xl'
+        className={`mx-auto w-full flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-12 ${
+          narrow ? 'max-w-xl' : frame
         }`}
       >
         <Routes>
@@ -204,25 +227,9 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
       </main>
       <nav
         aria-label={t.app.nav}
-        className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+        className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto flex max-w-xl">
-          <NavItem to="/" end icon="mic" label={t.app.record} />
-          <NavItem
-            to="/review"
-            icon="check"
-            label={t.app.review}
-            badge={toReview > 0 ? toReview : undefined}
-            extra={toReview > 0 ? t.app.open(toReview) : undefined}
-          />
-          <NavItem to="/journal" icon="book" label={t.app.journal} alsoActive={journalActive} />
-          <NavItem
-            to="/family"
-            icon="family"
-            label={t.app.family}
-            alsoActive={familyTab || location.pathname === '/questions'}
-          />
-        </div>
+        <div className="mx-auto flex max-w-xl">{nav('bar')}</div>
       </nav>
     </div>
   )
@@ -232,7 +239,11 @@ function initial(name: string) {
   return Array.from(name.trim())[0]?.toUpperCase() ?? '?'
 }
 
+/** The width of header and pages on a large screen. */
+const frame = 'max-w-xl lg:max-w-6xl'
+
 function NavItem(props: {
+  layout: 'bar' | 'top'
   to: string
   end?: boolean
   icon: IconName
@@ -246,17 +257,19 @@ function NavItem(props: {
       to={props.to}
       end={props.end}
       className={({ isActive }) =>
-        `flex min-h-16 flex-1 flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-sm ${
-          isActive || props.alsoActive ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-ink'
-        }`
+        `${
+          props.layout === 'bar'
+            ? 'flex min-h-16 flex-1 flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-sm'
+            : 'flex items-center gap-1 pr-3 text-base'
+        } ${isActive || props.alsoActive ? 'font-semibold text-accent' : 'font-medium text-muted hover:text-ink'}`
       }
     >
       {({ isActive }) => (
         <>
           <span
-            className={`relative flex h-8 w-16 items-center justify-center rounded-full transition-colors ${
-              isActive || props.alsoActive ? 'bg-accent-soft' : ''
-            }`}
+            className={`relative flex h-8 items-center justify-center rounded-full transition-colors ${
+              props.layout === 'bar' ? 'w-16' : 'w-11'
+            } ${isActive || props.alsoActive ? 'bg-accent-soft' : ''}`}
           >
             <Icon name={props.icon} />
             {props.badge !== undefined && (

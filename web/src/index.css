@@ -5,6 +5,10 @@
 /* Semantic colours, chosen so that muted text stays at 4.5:1 or more and
    borders of inputs at 3:1 or more on every surface in both schemes. */
 @theme static {
+  /* Badges on cards: the smallest text, a step above 12 px. */
+  --text-badge: 0.8125rem;
+  --text-badge--line-height: 1.25rem;
+
   --font-display: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 
   --color-canvas: #f7f9fc;

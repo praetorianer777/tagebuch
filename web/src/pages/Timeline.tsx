@@ -49,8 +49,12 @@ export function Timeline() {
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
       {list.isSuccess && decades.length === 0 && <p className="text-muted">{t.timeline.none}</p>}
       {decades.map((d) => (
-        <section key={d.decade ?? 'undated'} aria-labelledby={`decade-${d.decade ?? 'undated'}`}>
-          <h2 className="sticky top-14 z-[1] -mx-4 flex flex-wrap items-baseline gap-x-3 bg-canvas/90 px-4 py-2 backdrop-blur">
+        <section
+          key={d.decade ?? 'undated'}
+          aria-labelledby={`decade-${d.decade ?? 'undated'}`}
+          className="lg:grid lg:grid-cols-[12rem_minmax(0,42rem)] lg:items-start lg:gap-10"
+        >
+          <h2 className="sticky top-14 z-[1] -mx-4 flex flex-wrap items-baseline gap-x-3 bg-canvas/90 px-4 py-2 backdrop-blur lg:top-20 lg:mx-0 lg:flex-col lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
             <span id={`decade-${d.decade ?? 'undated'}`} className="font-display text-2xl font-semibold">
               {d.decade === null ? t.timeline.undated : t.timeline.decade(d.decade)}
             </span>

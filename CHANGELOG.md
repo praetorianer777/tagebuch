@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- On a large screen the app uses the width of the window: the main navigation sits in the header, the journal
+  shows its filters in a column on the left and the entries in two columns, a person's page keeps the summary next
+  to the entries, the timeline puts each decade beside its memories, and the people list, questions and review
+  are laid out side by side. Phones look as before.
+
+- Badges on entries (mood, family, topic) are a little larger.
+
 ### Fixed
 
 - The journal no longer ends after the newest 500 entries: older entries load by themselves while you scroll down.

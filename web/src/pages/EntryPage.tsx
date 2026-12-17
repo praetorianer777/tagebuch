@@ -474,7 +474,7 @@ function SharedEntry({ entry }: { entry: Entry }) {
           <MoodBadge mood={entry.mood} />
           <MemoryBadge kind={entry.kind} period={entry.period} />
           {entry.topics.map((topic) => (
-            <span key={topic} className="rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted">
+            <span key={topic} className="rounded-full border border-line px-2 py-0.5 text-badge font-medium text-muted">
               {t.topics[topic] ?? topic}
             </span>
           ))}

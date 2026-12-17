@@ -57,7 +57,8 @@ describe('App without a server', () => {
     expect(await screen.findByText(/Offline – recordings are kept on this phone/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Oma Hilde/ })).toBeInTheDocument()
     expect(screen.getByText('What happened today?')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+    // Two copies: in the header on large screens, at the bottom on phones.
+    expect(screen.getAllByRole('navigation', { name: 'Main navigation' })).toHaveLength(2)
     expect(screen.queryByText(/The server cannot be reached/)).not.toBeInTheDocument()
   })
 
