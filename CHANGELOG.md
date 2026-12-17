@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-17
+
 ### Fixed
 
 - Admins find their own Immich API key right below the Immich address in the services settings, not only on the
