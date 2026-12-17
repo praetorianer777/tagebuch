@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-17
+
 ### Changed
 
 - On a large screen the app uses the width of the window: the main navigation sits in the header, the journal
