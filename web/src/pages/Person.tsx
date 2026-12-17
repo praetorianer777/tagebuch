@@ -47,13 +47,13 @@ export function Person() {
     scope === 'family' ? { scope: 'family', person: name, relation } : { status: 'confirmed', person: name, relation }
   const list = useQuery({
     queryKey: ['entries', 'person', filter],
-    queryFn: ({ signal }) => api.entries(filter, signal),
+    queryFn: ({ signal }) => api.allEntries(filter, signal),
   })
   // In the family's entries the relation is each author's own, so only the
   // name can find what others told about the person.
   const shared = useQuery({
     queryKey: ['entries', 'person', 'shared', name],
-    queryFn: ({ signal }) => api.entries({ scope: 'family', person: name }, signal),
+    queryFn: ({ signal }) => api.allEntries({ scope: 'family', person: name }, signal),
     enabled: scope === 'mine',
   })
   const members = useQuery({ queryKey: ['members'], queryFn: ({ signal }) => api.members(signal) })

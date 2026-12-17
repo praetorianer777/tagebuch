@@ -1,14 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useDeferredValue } from 'react'
 import { useSearchParams } from 'react-router'
-import { api, type Scope } from '../api/client'
+import { api, type Entry, type Scope } from '../api/client'
 import { EntryCard } from '../components/EntryCard'
 import { Icon } from '../components/Icon'
 import { JournalTabs } from '../components/JournalTabs'
+import { LoadMore } from '../components/LoadMore'
 import { useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
 import { moods, topics } from '../lib/labels'
 import { chip, field, hint, pageTitle } from '../lib/ui'
+
+const PAGE = 100
 
 export function Journal({ scope }: { scope: Scope }) {
   const { t } = useI18n()
@@ -47,11 +50,15 @@ export function Journal({ scope }: { scope: Scope }) {
   if (kind) filter.kind = kind
   if (topic) filter.topic = topic
   if (gotree) filter.gotree = gotree
-  const list = useQuery({
+  const list = useInfiniteQuery({
     queryKey: ['entries', 'journal', filter],
-    queryFn: ({ signal }) => api.entries(filter, signal),
-    placeholderData: (prev) => prev,
+    queryFn: ({ signal, pageParam }) =>
+      api.entries({ ...filter, limit: String(PAGE), offset: String(pageParam) }, signal),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.length < PAGE ? undefined : pages.length * PAGE),
+    placeholderData: keepPreviousData,
   })
+  const entries = uniqueEntries(list.data?.pages)
 
   return (
     <section className="space-y-4">
@@ -158,7 +165,7 @@ export function Journal({ scope }: { scope: Scope }) {
         </span>
       </fieldset>
       {list.isError && <p role="alert">{t.common.loadFailed(errorText(t, list.error))}</p>}
-      {list.isSuccess && list.data.length === 0 && (
+      {list.isSuccess && entries.length === 0 && (
         <p className="text-muted">
           {q || mood || family || person || place || kind || topic || gotree
             ? t.journal.noMatch
@@ -168,10 +175,31 @@ export function Journal({ scope }: { scope: Scope }) {
         </p>
       )}
       <div className="space-y-3">
-        {list.data?.map((e) => (
+        {entries.map((e) => (
           <EntryCard key={e.id} entry={e} showAuthor={scope === 'family'} level={2} />
         ))}
       </div>
+      {list.hasNextPage && (
+        // A new observer per page reports at once if the end is still in view.
+        <LoadMore
+          key={list.data?.pages.length}
+          label={t.journal.loadingMore}
+          loading={list.isFetchingNextPage}
+          onVisible={() => {
+            if (!list.isFetchingNextPage) void list.fetchNextPage()
+          }}
+        />
+      )}
     </section>
   )
+}
+
+/** An entry recorded while scrolling shifts later pages by one; it is shown once. */
+function uniqueEntries(pages: Entry[][] | undefined): Entry[] {
+  const seen = new Set<number>()
+  return (pages ?? []).flat().filter((e) => {
+    if (seen.has(e.id)) return false
+    seen.add(e.id)
+    return true
+  })
 }

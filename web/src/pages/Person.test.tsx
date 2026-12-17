@@ -2,49 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Entry, Person as EntryPerson, User } from '../api/client'
+import type { User } from '../api/client'
 import { I18nProvider } from '../i18n'
 import { MeContext } from '../lib/me'
+import { entry } from '../test/entry'
 import { Person } from './Person'
 
 const me: User = { id: 1, username: 'anna', displayName: 'Anna', isAdmin: false, createdAt: '', entries: 0 }
-
-function entry(id: number, over: Partial<Entry> & { persons: EntryPerson[] }): Entry {
-  return {
-    id,
-    userId: 1,
-    author: 'Anna',
-    shared: false,
-    recordedAt: `2026-0${id}-10T12:00:00Z`,
-    spokenAt: '2026-01-10T12:00:00Z',
-    createdAt: '2026-01-10T12:00:00Z',
-    updatedAt: '2026-01-10T12:00:00Z',
-    status: 'confirmed',
-    error: '',
-    audioMime: 'audio/webm',
-    durationSeconds: 60,
-    transcript: '',
-    prompt: '',
-    title: `Eintrag ${id}`,
-    text: '',
-    mood: 'positive',
-    family: false,
-    suggestedMood: 'positive',
-    suggestedFamily: false,
-    confirmedAt: '2026-01-10T12:00:00Z',
-    kind: 'diary',
-    period: '',
-    places: [],
-    topics: [],
-    photos: [],
-    suggestedKind: 'diary',
-    suggestedPeriod: '',
-    suggestedPlaces: [],
-    suggestedTopics: [],
-    suggestedPersons: null,
-    ...over,
-  }
-}
 
 const paul = { mention: 'Paul', name: 'Paul', relation: 'son' }
 const greta = { mention: 'Greta', name: 'Greta', relation: 'daughter' }
@@ -103,7 +67,7 @@ describe('Person', () => {
   it('gathers what the entries say about the person', async () => {
     renderAt('/person?name=Paul&relation=son')
     expect(await screen.findByRole('heading', { level: 1, name: 'Paul' })).toBeInTheDocument()
-    expect(requests[0]?.path).toBe('/api/entries?status=confirmed&person=Paul&relation=son')
+    expect(requests[0]?.path).toBe('/api/entries?status=confirmed&person=Paul&relation=son&limit=500&offset=0')
     expect(await screen.findByText('3 entries, from 10 Jan 2026 to 10 Mar 2026')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Greta · 2' })).toHaveAttribute(
       'href',
@@ -127,6 +91,23 @@ describe('Person', () => {
     expect(await screen.findByRole('link', { name: 'Ask Paul a question' })).toHaveAttribute('href', '/questions?to=7')
   })
 
+  it('counts every entry about the person, not only the first page', async () => {
+    const many = Array.from({ length: 620 }, (_, i) =>
+      entry(1000 + i, { persons: [paul], recordedAt: new Date(Date.UTC(2020, 0, 1 + i)).toISOString() }),
+    ).reverse()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        const url = new URL(path, 'http://x')
+        const offset = Number(url.searchParams.get('offset'))
+        const body = url.pathname === '/api/entries' ? many.slice(offset, offset + 500) : []
+        return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    renderAt('/person?name=Paul&relation=son')
+    expect(await screen.findByText('620 entries, from 1 Jan 2020 to 11 Sept 2021')).toBeInTheDocument()
+  })
+
   it('corrects the person in all entries and opens the corrected page', async () => {
     renderAt('/person?name=Paul&relation=son')
     fireEvent.click(await screen.findByText('Correct name or relation'))
@@ -146,7 +127,7 @@ describe('Person', () => {
   it('shows the family view without correcting or telling', async () => {
     renderAt('/person?name=Paul&relation=son&scope=family')
     expect(await screen.findByText('Paul bei Oma')).toBeInTheDocument()
-    expect(requests[0]?.path).toBe('/api/entries?scope=family&person=Paul&relation=son')
+    expect(requests[0]?.path).toBe('/api/entries?scope=family&person=Paul&relation=son&limit=500&offset=0')
     expect(screen.queryByText('Correct name or relation')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Tell about Paul' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: /What the family tells/ })).not.toBeInTheDocument()

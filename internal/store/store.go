@@ -419,7 +419,10 @@ type Filter struct {
 	// in GoTree as they are now: never sent, edited since, or sent without
 	// the recording that is still to go.
 	GoTreePending bool
-	Limit         int
+	// Limit is the page size, at most 500; Offset skips that many entries
+	// of the order ListEntries returns.
+	Limit  int
+	Offset int
 }
 
 // where is the single place that decides which entries a filter may see.
@@ -506,18 +509,21 @@ func (f Filter) where() (string, []any, error) {
 	return strings.Join(where, ` AND `), args, nil
 }
 
-// ListEntries returns matching entries, newest recording first.
+// MaxPage is the most entries ListEntries returns at once.
+const MaxPage = 500
+
+// ListEntries returns a page of matching entries, newest recording first.
 func (s *Store) ListEntries(ctx context.Context, f Filter) ([]Entry, error) {
 	where, args, err := f.where()
 	if err != nil {
 		return nil, err
 	}
 	limit := f.Limit
-	if limit <= 0 || limit > 500 {
-		limit = 500
+	if limit <= 0 || limit > MaxPage {
+		limit = MaxPage
 	}
 	list, err := s.queryEntries(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+where+
-		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d`, limit), args...)
+		fmt.Sprintf(` ORDER BY e.recorded_at DESC, e.id DESC LIMIT %d OFFSET %d`, limit, max(f.Offset, 0)), args...)
 	if err != nil {
 		return nil, err
 	}

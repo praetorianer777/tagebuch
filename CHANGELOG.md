@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- The journal no longer ends after the newest 500 entries: older entries load by themselves while you scroll down.
+
+- A person's page and the timeline count and show all entries, also beyond 500, so the number of entries, the
+  moods and “often together with” match the people list.
+
 - The tabs under the header no longer show a small scrollbar on the desktop, and the journal filters wrap onto a
   second line where there is room instead of scrolling sideways.
 

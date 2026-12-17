@@ -72,7 +72,7 @@ describe('People', () => {
       '/person?name=Gertrud&relation=great-grandmother&scope=family',
     )
     await waitFor(() =>
-      expect(requested).toContain('/api/entries?scope=family&person=Gertrud&relation=great-grandmother'),
+      expect(requested).toContain('/api/entries?scope=family&person=Gertrud&relation=great-grandmother&limit=500&offset=0'),
     )
   })
 
@@ -91,7 +91,7 @@ describe('People', () => {
     app('/journal?person=Gertrud')
     const chip = screen.getByRole('button', { name: 'Remove the filter for Gertrud' })
     expect(chip).toHaveTextContent('Person: Gertrud')
-    await waitFor(() => expect(requested).toContain('/api/entries?status=confirmed&person=Gertrud'))
+    await waitFor(() => expect(requested).toContain('/api/entries?status=confirmed&person=Gertrud&limit=100&offset=0'))
     expect(await screen.findByText('No matching entries.')).toBeInTheDocument()
 
     fireEvent.click(chip)
@@ -104,7 +104,7 @@ describe('People', () => {
     app('/journal?place=Breslau')
     const chip = screen.getByRole('button', { name: 'Remove the filter for Breslau' })
     expect(chip).toHaveTextContent('Place: Breslau')
-    await waitFor(() => expect(requested).toContain('/api/entries?status=confirmed&place=Breslau'))
+    await waitFor(() => expect(requested).toContain('/api/entries?status=confirmed&place=Breslau&limit=100&offset=0'))
 
     fireEvent.click(chip)
     expect(screen.queryByRole('button', { name: /Remove the filter/ })).toBeNull()
@@ -116,7 +116,7 @@ describe('People', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Memories' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Topic' }), { target: { value: 'history' } })
     expect(screen.getByTestId('where')).toHaveTextContent('/family?kind=memory&topic=history')
-    await waitFor(() => expect(requested).toContain('/api/entries?scope=family&kind=memory&topic=history'))
+    await waitFor(() => expect(requested).toContain('/api/entries?scope=family&kind=memory&topic=history&limit=100&offset=0'))
     expect(screen.getByRole('button', { name: 'Memories' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

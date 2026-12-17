@@ -466,6 +466,25 @@ async function pullModel(onLine: (line: PullLine) => void): Promise<void> {
   }
 }
 
+/** The most entries the server returns in one call. */
+export const MAX_PAGE = 500
+
+/** Every matching entry, fetched page by page, for views that count or sort all of them. */
+async function allEntries(params: Record<string, string>, signal?: AbortSignal): Promise<Entry[]> {
+  const all: Entry[] = []
+  const seen = new Set<number>()
+  for (let offset = 0; ; offset += MAX_PAGE) {
+    const page = await api.entries({ ...params, limit: String(MAX_PAGE), offset: String(offset) }, signal)
+    // An entry recorded meanwhile shifts the pages by one; skip the repeat.
+    for (const e of page) {
+      if (seen.has(e.id)) continue
+      seen.add(e.id)
+      all.push(e)
+    }
+    if (page.length < MAX_PAGE) return all
+  }
+}
+
 export const api = {
   authState: (signal?: AbortSignal) => request<AuthState>('GET', '/api/auth/state', undefined, signal),
   login: (username: string, password: string) => request<AuthState>('POST', '/api/auth/login', { username, password }),
@@ -518,6 +537,7 @@ export const api = {
     request<{ counts: Record<Status, number> }>('GET', '/api/status', undefined, signal),
   entries: (params: Record<string, string>, signal?: AbortSignal) =>
     request<Entry[]>('GET', `/api/entries?${new URLSearchParams(params)}`, undefined, signal),
+  allEntries,
   correctPerson: (c: { name: string; relation: string; newName: string; newRelation: string }) =>
     request<{ changed: number }>('PUT', '/api/persons', c),
   persons: (scope: Scope, signal?: AbortSignal) =>
