@@ -362,6 +362,7 @@ export const en = {
     placeFilter: (place: string) => `Place: ${place}`,
     notInGoTree: 'Not yet in GoTree',
     noMatch: 'No matching entries.',
+    loadingMore: 'Loading older entries …',
     noneShared: 'Nobody has shared anything yet.',
     none: 'No confirmed entries yet.',
   },

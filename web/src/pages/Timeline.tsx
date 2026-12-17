@@ -18,7 +18,7 @@ export function Timeline() {
     scope === 'family' ? { scope: 'family', kind: 'memory' } : { status: 'confirmed', kind: 'memory' }
   const list = useQuery({
     queryKey: ['entries', 'timeline', filter],
-    queryFn: ({ signal }) => api.entries(filter, signal),
+    queryFn: ({ signal }) => api.allEntries(filter, signal),
   })
   // Ages and diary years are extras: the timeline shows without them.
   const gotree = useQuery({ queryKey: ['gotree-me'], queryFn: ({ signal }) => api.gotreeMe(signal) })

@@ -368,6 +368,7 @@ export const de: Messages = {
     placeFilter: (place) => `Ort: ${place}`,
     notInGoTree: 'Noch nicht in GoTree',
     noMatch: 'Keine passenden Einträge.',
+    loadingMore: 'Ältere Einträge werden geladen …',
     noneShared: 'Noch hat niemand etwas freigegeben.',
     none: 'Noch keine bestätigten Einträge.',
   },

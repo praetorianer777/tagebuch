@@ -40,6 +40,7 @@ func (s *Server) listEntries(w http.ResponseWriter, r *http.Request) {
 	}
 	f.GoTreePending = q.Get("gotree") == "pending"
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
+	f.Offset, _ = strconv.Atoi(q.Get("offset"))
 	list, err := s.Store.ListEntries(r.Context(), f)
 	ownGoTreeOnly(list, userFrom(r).ID)
 	s.respond(w, http.StatusOK, list, err)
