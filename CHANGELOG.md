@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Logging out works without a connection to the server too. The app forgets the account at once, and the server
+  ends the session the next time it can be reached.
+
+- The offline notice says why the server counts as unreachable (an answer such as 403, no answer, or no
+  connection), has a button to try again, and disappears as soon as the server answers again.
+
 ## [0.15.1] - 2026-12-17
 
 ### Fixed

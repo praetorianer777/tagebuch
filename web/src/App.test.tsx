@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
@@ -22,12 +22,12 @@ vi.mock('./lib/uploads', () => ({
 
 const user = { id: 7, username: 'oma', displayName: 'Oma Hilde', isAdmin: false }
 
-function renderApp() {
+function renderApp(path = '/') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <I18nProvider>
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/']}>
+        <MemoryRouter initialEntries={[path]}>
           <App />
         </MemoryRouter>
       </QueryClientProvider>
@@ -74,8 +74,65 @@ describe('App without a server', () => {
     expect(localStorage.getItem('tagebuch.lastUser')).not.toBeNull()
   })
 
+  it('names the answer that made the app go offline', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('forbidden', { status: 403 })),
+    )
+    renderApp()
+    expect(await screen.findByText(/recordings are kept on this phone.*\(answer 403\)/)).toBeInTheDocument()
+  })
+
+  it('leaves the offline mode as soon as the server answers again', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    let up = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return server(url, { loggedIn: true, user: { ...user, createdAt: '', entries: 0 } } as never)
+      }),
+    )
+    renderApp()
+    expect(await screen.findByText(/\(no connection\)/)).toBeInTheDocument()
+    up = true
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText(/recordings are kept on this phone/)).not.toBeInTheDocument())
+  })
+
+  it('logs out without the server and ends the session once it answers', async () => {
+    localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
+    const calls: string[] = []
+    let up = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? 'GET'} ${url}`)
+        if (!up) throw new TypeError('Failed to fetch')
+        return server(url, { loggedIn: false })
+      }),
+    )
+    const { unmount } = renderApp('/account')
+    await screen.findByText(/\(no connection\)/)
+    fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(localStorage.getItem('tagebuch.lastUser')).toBeNull()
+    unmount()
+
+    up = true
+    calls.length = 0
+    renderApp()
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(calls.slice(0, 2)).toEqual(['POST /api/auth/logout', 'GET /api/auth/state'])
+    expect(localStorage.getItem('tagebuch.logoutPending')).toBeNull()
+  })
+
   it('shows the app and server versions on the login when they differ', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => server(url, { loggedIn: false, version: '0.6.1' })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => server(url, { loggedIn: false, version: '0.6.1' })),
+    )
     renderApp()
     expect(await screen.findByText('Tagebuch dev · server 0.6.1')).toBeInTheDocument()
   })
@@ -106,8 +163,14 @@ describe('App without a server', () => {
   })
 
   it('remembers the account after a successful check and forgets it when logged out', async () => {
-    let state: { loggedIn: boolean; user?: object } = { loggedIn: true, user: { ...user, createdAt: '2026-01-01T00:00:00Z', entries: 3 } }
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => server(url, state)))
+    let state: { loggedIn: boolean; user?: object } = {
+      loggedIn: true,
+      user: { ...user, createdAt: '2026-01-01T00:00:00Z', entries: 3 },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => server(url, state)),
+    )
     const { unmount } = renderApp()
     await waitFor(() => expect(JSON.parse(localStorage.getItem('tagebuch.lastUser') ?? 'null')).toEqual(user))
     unmount()
@@ -136,7 +199,10 @@ describe('App without a server', () => {
 
   it('switches from the remembered account to the login when the server says logged out', async () => {
     localStorage.setItem('tagebuch.lastUser', JSON.stringify(user))
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => server(url, { loggedIn: false })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => server(url, { loggedIn: false })),
+    )
     renderApp()
     expect(await screen.findByLabelText('Password')).toBeInTheDocument()
     expect(localStorage.getItem('tagebuch.lastUser')).toBeNull()
@@ -155,6 +221,7 @@ function abortSoon(signal: AbortSignal) {
 
 function server(url: string, state: { loggedIn: boolean; version?: string }) {
   if (url === '/api/auth/state') return new Response(JSON.stringify(state), { status: 200 })
+  if (url === '/api/auth/logout') return new Response(JSON.stringify({ loggedIn: false }), { status: 200 })
   if (!state.loggedIn) return new Response(JSON.stringify({ code: 'login_required' }), { status: 401 })
   return new Response(JSON.stringify(url === '/api/status' ? { counts: {} } : []), { status: 200 })
 }

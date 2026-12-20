@@ -12,7 +12,9 @@ import { ServiceSettings } from '../components/ServiceSettings'
 import { Version } from '../components/Version'
 import { LanguageSelect, useI18n } from '../i18n'
 import { errorText } from '../lib/errors'
+import { forgetUser, markLogoutPending } from '../lib/lastUser'
 import { useMe } from '../lib/me'
+import { withTimeout } from '../lib/timeout'
 import { card, checkRow, field, hint, pageTitle, primary, secondary, textButton } from '../lib/ui'
 
 const section = `${card} space-y-3 p-4`
@@ -75,11 +77,14 @@ export function Account() {
 function MeTab() {
   const { t } = useI18n()
   const qc = useQueryClient()
+  // Logging out works without the server too; the server ends the session
+  // the next time it answers.
   const logout = useMutation({
-    mutationFn: api.logout,
+    mutationFn: () => api.logout(withTimeout(new AbortController().signal, 5000)).catch(markLogoutPending),
     onSuccess: () => {
-      qc.clear()
+      forgetUser()
       qc.setQueryData(['auth'], { loggedIn: false })
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' })
     },
   })
   return (

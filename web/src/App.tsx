@@ -6,7 +6,8 @@ import { ApiError, api, UNAUTHORIZED_EVENT, type User } from './api/client'
 import { Icon, type IconName } from './components/Icon'
 import { Version } from './components/Version'
 import { useI18n } from './i18n'
-import { forgetUser, rememberedUser, rememberUser } from './lib/lastUser'
+import type { Messages } from './i18n/en'
+import { clearLogoutPending, forgetUser, logoutPending, rememberedUser, rememberUser } from './lib/lastUser'
 import { MeContext } from './lib/me'
 import { withTimeout } from './lib/timeout'
 import { pageTitle, primary } from './lib/ui'
@@ -34,7 +35,14 @@ export function App() {
   // data, where the request would otherwise hang for minutes.
   const auth = useQuery({
     queryKey: ['auth'],
-    queryFn: ({ signal }) => api.authState(withTimeout(signal, AUTH_TIMEOUT_MS)),
+    queryFn: async ({ signal }) => {
+      const s = withTimeout(signal, AUTH_TIMEOUT_MS)
+      if (logoutPending()) {
+        await api.logout(s)
+        clearLogoutPending()
+      }
+      return api.authState(s)
+    },
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   })
@@ -77,7 +85,7 @@ export function App() {
     if (!remembered) return null
     return (
       <MeContext.Provider value={remembered}>
-        <Shell me={remembered} offline={false} />
+        <Shell me={remembered} />
       </MeContext.Provider>
     )
   }
@@ -92,6 +100,7 @@ export function App() {
       <main className="mx-auto max-w-md space-y-4 p-6">
         <h1 className={pageTitle}>Tagebuch</h1>
         <p role="alert">{t.app.offline}</p>
+        <p className="text-sm text-muted">{offlineReason(t, auth.error)}</p>
         <button type="button" className={primary} onClick={() => auth.refetch()}>
           {t.app.retry}
         </button>
@@ -101,12 +110,19 @@ export function App() {
   }
   return (
     <MeContext.Provider value={me}>
-      <Shell me={me} offline={auth.isError} />
+      <Shell me={me} offline={auth.isError ? offlineReason(t, auth.error) : undefined} />
     </MeContext.Provider>
   )
 }
 
-function Shell({ me, offline }: { me: User; offline: boolean }) {
+/** Why the auth check failed, so a "server offline" that is wrong can be told apart. */
+function offlineReason(t: Messages, error: unknown): string {
+  if (error instanceof ApiError) return t.app.reasonStatus(error.status)
+  if (error instanceof DOMException && error.name === 'TimeoutError') return t.app.reasonTimeout
+  return t.app.reasonNetwork
+}
+
+function Shell({ me, offline }: { me: User; offline?: string }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const status = useQuery({
@@ -114,6 +130,11 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
     queryFn: ({ signal }) => api.status(signal),
     refetchInterval: 15000,
   })
+  // Any answer from the server proves it is back, sooner than the retry timer.
+  const answeredAt = status.dataUpdatedAt
+  useEffect(() => {
+    if (offline && answeredAt > 0) void qc.refetchQueries({ queryKey: ['auth'] })
+  }, [offline, answeredAt, qc])
   const toReview = (status.data?.counts.review ?? 0) + (status.data?.counts.failed ?? 0)
   const {
     needRefresh: [needRefresh],
@@ -168,9 +189,21 @@ function Shell({ me, offline }: { me: User; offline: boolean }) {
   return (
     <div className="flex min-h-dvh flex-col">
       {offline && (
-        <p role="status" className="bg-surface-2 px-4 py-2 text-center text-sm text-ink">
-          {t.app.offlineMode}
-        </p>
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-center gap-x-3 bg-surface-2 px-4 text-sm text-ink"
+        >
+          <span className="py-2">
+            {t.app.offlineMode} ({offline})
+          </span>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center px-2 font-semibold underline underline-offset-4"
+            onClick={() => void qc.refetchQueries({ queryKey: ['auth'] })}
+          >
+            {t.app.retry}
+          </button>
+        </div>
       )}
       {needRefresh && (
         <div className="flex items-center justify-center gap-3 bg-amber-100 px-4 text-sm text-amber-950">
