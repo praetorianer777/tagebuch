@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-20
+
 ### Fixed
 
 - Logging out works without a connection to the server too. The app forgets the account at once, and the server
