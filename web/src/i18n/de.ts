@@ -107,6 +107,9 @@ export const de: Messages = {
     offlineMode:
       'Offline – Aufnahmen bleiben auf diesem Handy und werden hochgeladen, sobald der Server wieder da ist.',
     retry: 'Erneut versuchen',
+    reasonStatus: (status: number) => `Antwort ${status}`,
+    reasonTimeout: 'keine Antwort innerhalb von 8 Sekunden',
+    reasonNetwork: 'keine Verbindung',
     version: (v: string) => `Tagebuch ${v}`,
     versions: (app: string, server: string) => `Tagebuch ${app} · Server ${server}`,
     update: 'Neue Version verfügbar.',

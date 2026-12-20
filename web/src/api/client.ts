@@ -488,7 +488,7 @@ async function allEntries(params: Record<string, string>, signal?: AbortSignal):
 export const api = {
   authState: (signal?: AbortSignal) => request<AuthState>('GET', '/api/auth/state', undefined, signal),
   login: (username: string, password: string) => request<AuthState>('POST', '/api/auth/login', { username, password }),
-  logout: () => request<AuthState>('POST', '/api/auth/logout'),
+  logout: (signal?: AbortSignal) => request<AuthState>('POST', '/api/auth/logout', undefined, signal),
   changePassword: (current: string, next: string) =>
     request<{ changed: boolean }>('PUT', '/api/me/password', { current, new: next }),
   reminder: (endpoint: string | undefined, signal?: AbortSignal) =>
