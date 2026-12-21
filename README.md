@@ -204,8 +204,9 @@ limits live in memory and start over when the server restarts.
 
 Then open the page in the phone's browser and “Add to Home Screen”.
 
-**Daily reminder:** in the account settings everyone can turn on a notification per device at a time of their
-choice; it is skipped on days something was already recorded. It is a Web Push notification, so it needs HTTPS as
+**Daily reminder:** in the account settings everyone can turn on a notification per device at one or two times of
+their choice. With one time it is skipped on days something was already recorded, with two times when something was
+recorded in the four hours before. It is a Web Push notification, so it needs HTTPS as
 well, and the server must be able to reach the browsers' push services (Google, Mozilla, Apple) on the internet.
 iPhones and iPads (iOS 16.4 or newer) only allow it for the app added to the home screen and opened from there,
 not in Safari itself. The server creates its push key pair (VAPID) on the first start and keeps it in

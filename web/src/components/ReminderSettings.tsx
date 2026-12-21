@@ -14,14 +14,18 @@ async function load(signal: AbortSignal) {
   return { problem, subscription, state }
 }
 
-/** The daily reminder of this device, sent as a push notification. */
+/** The daily reminders of this device, sent as push notifications. */
 export function ReminderSettings() {
   const { t } = useI18n()
   const qc = useQueryClient()
   const query = useQuery({ queryKey: ['reminder'], queryFn: ({ signal }) => load(signal) })
   const [time, setTime] = useState('')
+  // null while unchanged; empty means no second time.
+  const [second, setSecond] = useState<string | null>(null)
   const reminder = query.data?.state?.reminder ?? null
   const shown = time || reminder?.time || '20:00'
+  const shownSecond = second ?? reminder?.secondTime ?? ''
+  const unchanged = !!reminder && shown === reminder.time && shownSecond === (reminder.secondTime ?? '')
 
   const save = useMutation({
     mutationFn: async (permission: Promise<NotificationPermission> | null) => {
@@ -33,13 +37,16 @@ export function ReminderSettings() {
       await api.saveReminder({
         subscription: subscription.toJSON(),
         time: shown,
+        secondTime: shownSecond,
         timeZone: timeZone(),
         title: t.reminder.notificationTitle,
         body: t.reminder.notificationBody,
+        morningBody: t.reminder.notificationMorning,
         questionTitle: t.reminder.questionTitle,
       })
-      setTime('')
       await qc.invalidateQueries({ queryKey: ['reminder'] })
+      setTime('')
+      setSecond(null)
     },
   })
   const turnOff = useMutation({
@@ -71,7 +78,7 @@ export function ReminderSettings() {
         <>
           {reminder && (
             <p role="status" className="text-success">
-              {t.reminder.on(reminder.time)}
+              {t.reminder.on([reminder.time, reminder.secondTime].filter(Boolean).sort())}
             </p>
           )}
           <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -85,11 +92,31 @@ export function ReminderSettings() {
                 onChange={(e) => setTime(e.target.value)}
               />
             </label>
-            <button
-              type="submit"
-              className={primary}
-              disabled={save.isPending || turnOff.isPending || (!!reminder && shown === reminder.time)}
-            >
+            {shownSecond ? (
+              <>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium">{t.reminder.secondTime}</span>
+                  <input
+                    type="time"
+                    className="min-h-11 rounded-lg border border-line-strong bg-surface px-3 py-2 text-base text-ink"
+                    value={shownSecond}
+                    onChange={(e) => setSecond(e.target.value)}
+                  />
+                </label>
+                <button type="button" className={textButton} onClick={() => setSecond('')}>
+                  {t.reminder.removeSecond}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className={textButton}
+                onClick={() => setSecond(shown < '12:00' ? '20:00' : '08:00')}
+              >
+                {t.reminder.addSecond}
+              </button>
+            )}
+            <button type="submit" className={primary} disabled={save.isPending || turnOff.isPending || unchanged}>
               {reminder ? t.reminder.save : t.reminder.turnOn}
             </button>
             {reminder && (

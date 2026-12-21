@@ -59,10 +59,12 @@ func (s *Server) putReminder(w http.ResponseWriter, r *http.Request) {
 				Auth   string `json:"auth"`
 			} `json:"keys"`
 		} `json:"subscription"`
-		Time     string `json:"time"`
-		TimeZone string `json:"timeZone"`
-		Title    string `json:"title"`
-		Body     string `json:"body"`
+		Time        string `json:"time"`
+		SecondTime  string `json:"secondTime"`
+		TimeZone    string `json:"timeZone"`
+		Title       string `json:"title"`
+		Body        string `json:"body"`
+		MorningBody string `json:"morningBody"`
 		// QuestionTitle heads notifications of questions from the family.
 		QuestionTitle string `json:"questionTitle"`
 	}
@@ -83,12 +85,14 @@ func (s *Server) putReminder(w http.ResponseWriter, r *http.Request) {
 		P256dh:        in.Subscription.Keys.P256dh,
 		Auth:          in.Subscription.Keys.Auth,
 		Time:          in.Time,
+		SecondTime:    in.SecondTime,
 		TimeZone:      in.TimeZone,
 		Origin:        scheme + "://" + r.Host,
 		Title:         strings.TrimSpace(in.Title),
 		Body:          strings.TrimSpace(in.Body),
+		MorningBody:   strings.TrimSpace(in.MorningBody),
 		QuestionTitle: strings.TrimSpace(in.QuestionTitle),
-		LastDay:       push.InitialDay(s.now(), in.TimeZone, in.Time),
+		LastSlot:      push.InitialSlot(s.now(), in.TimeZone, in.Time, in.SecondTime),
 	})
 	if err != nil {
 		s.respond(w, 0, nil, err)

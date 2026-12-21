@@ -13,8 +13,9 @@ import (
 type reminderResponse struct {
 	PublicKey string `json:"publicKey"`
 	Reminder  *struct {
-		Time     string `json:"time"`
-		TimeZone string `json:"timeZone"`
+		Time       string `json:"time"`
+		SecondTime string `json:"secondTime"`
+		TimeZone   string `json:"timeZone"`
 	} `json:"reminder"`
 }
 
@@ -60,6 +61,13 @@ func TestReminderEndpoints(t *testing.T) {
 	admin.call("GET", reminderPath(phone), nil, http.StatusOK, &got)
 	if got.Reminder == nil || got.Reminder.Time != "21:30" {
 		t.Fatalf("phone after change: %+v", got.Reminder)
+	}
+	both := reminderInput(phone, "08:00", "Europe/Berlin")
+	both["secondTime"] = "20:00"
+	admin.call("PUT", "/api/me/reminder", both, http.StatusOK, nil)
+	admin.call("GET", reminderPath(phone), nil, http.StatusOK, &got)
+	if got.Reminder == nil || got.Reminder.Time != "08:00" || got.Reminder.SecondTime != "20:00" {
+		t.Fatalf("phone with two times: %+v", got.Reminder)
 	}
 
 	admin.call("POST", "/api/users", store.UserInput{Username: "oma", Password: "kuchen123"}, http.StatusCreated, nil)
@@ -109,6 +117,11 @@ func TestReminderValidation(t *testing.T) {
 		"time format":       reminderInput(ok, "8:00", "Europe/Berlin"),
 		"time zone":         reminderInput(ok, "20:00", "Mars/Olympus"),
 		"empty time zone":   reminderInput(ok, "20:00", ""),
+		"second time": func() map[string]any {
+			in := reminderInput(ok, "20:00", "UTC")
+			in["secondTime"] = "8 Uhr"
+			return in
+		}(),
 		"no title": func() map[string]any {
 			in := reminderInput(ok, "20:00", "UTC")
 			in["title"] = " "

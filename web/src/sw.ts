@@ -30,15 +30,17 @@ self.addEventListener('push', (event) => {
   } catch {}
   // Every push must show a notification: Safari revokes the permission of
   // pages that receive pushes silently.
-  event.waitUntil(
-    self.registration.showNotification(data.title || 'Tagebuch', {
-      body: data.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      tag: data.tag || 'reminder',
-      data: { url: data.url || '/' },
-    }),
-  )
+  // renotify: without it a reminder silently replaces an earlier one that is
+  // still showing. The DOM types lack it.
+  const options: NotificationOptions & { renotify: boolean } = {
+    body: data.body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: data.tag || 'reminder',
+    renotify: true,
+    data: { url: data.url || '/' },
+  }
+  event.waitUntil(self.registration.showNotification(data.title || 'Tagebuch', options))
 })
 
 self.addEventListener('notificationclick', (event) => {

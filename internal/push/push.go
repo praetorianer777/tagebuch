@@ -29,22 +29,37 @@ const (
 	timeLayout = "15:04"
 )
 
-// InitialDay is the LastDay for a reminder saved at now: today when its
-// time has already passed there, so that turning it on in the evening does
-// not send it right away.
-func InitialDay(now time.Time, timeZone, at string) string {
+// recentHours is how long a recording makes a reminder unnecessary when a
+// device has two a day; the morning's recording must not cancel the evening.
+const recentHours = 4
+
+// InitialSlot is the LastSlot for a reminder saved at now: the latest of
+// its times that has already passed there today, so that turning it on in
+// the evening does not send it right away.
+func InitialSlot(now time.Time, timeZone string, times ...string) string {
 	loc, err := time.LoadLocation(timeZone)
 	if err != nil {
 		return ""
 	}
 	local := now.In(loc)
-	if local.Format(timeLayout) >= at {
-		return local.Format(dayLayout)
+	if at := latest(local, times...); at != "" {
+		return local.Format(dayLayout) + " " + at
 	}
 	return ""
 }
 
-// Reminders sends each device its reminder once a day at its local time.
+// latest is the last of the times of day that local has reached, or empty.
+func latest(local time.Time, times ...string) string {
+	clock, found := local.Format(timeLayout), ""
+	for _, at := range times {
+		if at <= clock && at > found {
+			found = at
+		}
+	}
+	return found
+}
+
+// Reminders sends each device its reminders at its local times.
 type Reminders struct {
 	Store  *store.Store
 	Keys   store.VAPIDKeys
@@ -71,8 +86,9 @@ func (r *Reminders) Run(ctx context.Context) {
 	}
 }
 
-// Tick sends every reminder that is due now and has not been handled today.
-// A user who already recorded something that day gets none.
+// Tick sends every reminder that is due now and has not been handled yet.
+// With one time a day, a user who already recorded something that day gets
+// none; with two, one who did so in the hours before.
 func (r *Reminders) Tick(ctx context.Context) error {
 	list, err := r.Store.Reminders(ctx)
 	if err != nil {
@@ -86,20 +102,28 @@ func (r *Reminders) Tick(ctx context.Context) error {
 			continue
 		}
 		local := now.In(loc)
-		day := local.Format(dayLayout)
+		at := latest(local, rem.Time, rem.SecondTime)
+		slot := local.Format(dayLayout) + " " + at
 		// String comparison: a zone change to the west must not send the
-		// reminder of a day that was already handled a second time.
-		if rem.LastDay >= day || local.Format(timeLayout) < rem.Time {
+		// reminder of a slot that was already handled a second time.
+		if at == "" || rem.LastSlot >= slot {
 			continue
 		}
 		y, m, d := local.Date()
-		recorded, err := r.Store.RecordedBetween(ctx, rem.UserID, time.Date(y, m, d, 0, 0, 0, 0, loc),
-			time.Date(y, m, d+1, 0, 0, 0, 0, loc))
+		from := time.Date(y, m, d, 0, 0, 0, 0, loc)
+		if rem.SecondTime != "" {
+			from = now.Add(-recentHours * time.Hour)
+		}
+		recorded, err := r.Store.RecordedBetween(ctx, rem.UserID, from, time.Date(y, m, d+1, 0, 0, 0, 0, loc))
 		if err != nil {
 			return err
 		}
 		if !recorded {
-			gone, err := r.send(ctx, rem, notification{Title: rem.Title, Body: rem.Body, URL: "/", Tag: "reminder"},
+			body := rem.Body
+			if at < "12:00" && rem.MorningBody != "" {
+				body = rem.MorningBody
+			}
+			gone, err := r.send(ctx, rem, notification{Title: rem.Title, Body: body, URL: "/", Tag: "reminder"},
 				// A reminder delivered hours late is pointless.
 				4*60*60, "reminder")
 			if gone {
@@ -109,13 +133,13 @@ func (r *Reminders) Tick(ctx context.Context) error {
 				}
 				continue
 			}
-			// Failures are not retried the same day: a push service that is
+			// Failures are not retried: a push service that is
 			// down or throttling should not get a request every minute.
 			if err != nil {
 				r.Log.Warn("sending reminder failed", "user", rem.UserID, "err", err)
 			}
 		}
-		if err := r.Store.MarkReminded(ctx, rem.Endpoint, day); err != nil {
+		if err := r.Store.MarkReminded(ctx, rem.Endpoint, slot); err != nil {
 			return err
 		}
 	}

@@ -40,16 +40,20 @@ type Reminder struct {
 	P256dh   string `json:"-"`
 	Auth     string `json:"-"`
 	// Time is the local time of day, HH:MM.
-	Time     string `json:"time"`
-	TimeZone string `json:"timeZone"`
-	Origin   string `json:"-"`
-	Title    string `json:"-"`
-	Body     string `json:"-"`
+	Time string `json:"time"`
+	// SecondTime is another time of day, or empty.
+	SecondTime string `json:"secondTime"`
+	TimeZone   string `json:"timeZone"`
+	Origin     string `json:"-"`
+	Title      string `json:"-"`
+	Body       string `json:"-"`
+	// MorningBody replaces Body before noon unless it is empty.
+	MorningBody string `json:"-"`
 	// QuestionTitle heads the notification of a question from the family.
 	QuestionTitle string `json:"-"`
-	// LastDay is the local date (YYYY-MM-DD) the reminder was last sent or
-	// skipped on.
-	LastDay string `json:"-"`
+	// LastSlot is the local date and reminder time (YYYY-MM-DD HH:MM) last
+	// sent or skipped.
+	LastSlot string `json:"-"`
 }
 
 var timeOfDay = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -70,10 +74,10 @@ func (r *Reminder) validate() error {
 	// An uncompressed P-256 point and a 16-byte secret, RFC 8291.
 	case decodedLen(r.P256dh) != 65 || decodedLen(r.Auth) != 16:
 		return invalid("push_keys", nil, "invalid push subscription keys")
-	case !timeOfDay.MatchString(r.Time):
+	case !timeOfDay.MatchString(r.Time) || (r.SecondTime != "" && !timeOfDay.MatchString(r.SecondTime)):
 		return invalid("reminder_time", nil, "time must be HH:MM")
 	case r.Title == "" || r.Body == "" || utf8.RuneCountInString(r.Title) > 100 || utf8.RuneCountInString(r.Body) > 300 ||
-		utf8.RuneCountInString(r.QuestionTitle) > 100:
+		utf8.RuneCountInString(r.QuestionTitle) > 100 || utf8.RuneCountInString(r.MorningBody) > 300:
 		return invalid("reminder_text", nil, "title and body must be 1 to 100 and 1 to 300 characters")
 	}
 	if _, err := time.LoadLocation(r.TimeZone); err != nil || r.TimeZone == "" {
@@ -82,12 +86,13 @@ func (r *Reminder) validate() error {
 	return nil
 }
 
-const reminderCols = `endpoint, user_id, p256dh, auth, remind_at, time_zone, origin, title, body, last_day, question_title`
+const reminderCols = `endpoint, user_id, p256dh, auth, remind_at, time_zone, origin, title, body, last_day, question_title,
+	second_at, morning_body`
 
 func scanReminder(row scanner) (Reminder, error) {
 	var r Reminder
 	err := row.Scan(&r.Endpoint, &r.UserID, &r.P256dh, &r.Auth, &r.Time, &r.TimeZone, &r.Origin, &r.Title, &r.Body,
-		&r.LastDay, &r.QuestionTitle)
+		&r.LastSlot, &r.QuestionTitle, &r.SecondTime, &r.MorningBody)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -100,15 +105,20 @@ func (s *Store) SaveReminder(ctx context.Context, r Reminder) (Reminder, error) 
 	if err := r.validate(); err != nil {
 		return r, err
 	}
+	if r.SecondTime == r.Time {
+		r.SecondTime = ""
+	}
 	now := s.stamp()
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO push_subscriptions (`+reminderCols+`, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
 			auth = excluded.auth, remind_at = excluded.remind_at, time_zone = excluded.time_zone,
 			origin = excluded.origin, title = excluded.title, body = excluded.body, last_day = excluded.last_day,
-			question_title = excluded.question_title, updated_at = excluded.updated_at`,
-		r.Endpoint, r.UserID, r.P256dh, r.Auth, r.Time, r.TimeZone, r.Origin, r.Title, r.Body, r.LastDay, r.QuestionTitle, now, now)
+			question_title = excluded.question_title, second_at = excluded.second_at,
+			morning_body = excluded.morning_body, updated_at = excluded.updated_at`,
+		r.Endpoint, r.UserID, r.P256dh, r.Auth, r.Time, r.TimeZone, r.Origin, r.Title, r.Body, r.LastSlot, r.QuestionTitle,
+		r.SecondTime, r.MorningBody, now, now)
 	return r, err
 }
 
@@ -153,9 +163,9 @@ func (s *Store) reminders(ctx context.Context, query string, args ...any) ([]Rem
 	return out, rows.Err()
 }
 
-// MarkReminded records that the reminder was handled on the given local day.
-func (s *Store) MarkReminded(ctx context.Context, endpoint, day string) error {
-	return s.exec(ctx, `UPDATE push_subscriptions SET last_day = ? WHERE endpoint = ?`, day, endpoint)
+// MarkReminded records the slot (see Reminder.LastSlot) that was handled.
+func (s *Store) MarkReminded(ctx context.Context, endpoint, slot string) error {
+	return s.exec(ctx, `UPDATE push_subscriptions SET last_day = ? WHERE endpoint = ?`, slot, endpoint)
 }
 
 // RemoveSubscription drops a subscription the push service no longer knows.
