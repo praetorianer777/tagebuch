@@ -51,7 +51,7 @@ describe('ReminderSettings', () => {
         const body = init?.body ? JSON.parse(String(init.body)) : undefined
         requests.push({ method, path, body })
         if (method === 'PUT') {
-          server = { ...server, reminder: { time: body.time, timeZone: body.timeZone } }
+          server = { ...server, reminder: { time: body.time, secondTime: body.secondTime, timeZone: body.timeZone } }
           vi.mocked(push.currentSubscription).mockResolvedValue(subscription)
         }
         if (method === 'DELETE') server = { ...server, reminder: null }
@@ -78,9 +78,11 @@ describe('ReminderSettings', () => {
     expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({
       subscription: subscriptionJSON,
       time: '21:15',
+      secondTime: '',
       timeZone: 'Europe/Berlin',
       title: 'Tagebuch',
       body: 'What happened today? Tap to record.',
+      morningBody: 'Good morning! What is on your mind? Tap to record.',
       questionTitle: 'A question for you',
     })
     expect(requests.at(-1)?.path).toBe(`/api/me/reminder?endpoint=${encodeURIComponent(endpoint)}`)
@@ -96,6 +98,19 @@ describe('ReminderSettings', () => {
     expect(await screen.findByRole('button', { name: 'Turn on' })).toBeInTheDocument()
     expect(requests.some((r) => r.method === 'DELETE')).toBe(true)
     expect(subscription.unsubscribe).toHaveBeenCalled()
+  })
+
+  it('takes a second time and removes it again', async () => {
+    render(<ReminderSettings />, { wrapper })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a second time' }))
+    expect(screen.getByLabelText('Second time')).toHaveValue('08:00')
+    fireEvent.change(screen.getByLabelText('Second time'), { target: { value: '07:30' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+    expect(await screen.findByText('On: every day at 07:30 and 20:00 on this device.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the second time' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
+    expect(await screen.findByText('On: every day at 20:00 on this device.')).toBeInTheDocument()
   })
 
   it('stays off when notifications are not allowed', async () => {

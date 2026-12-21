@@ -237,6 +237,8 @@ export interface PullLine {
 
 export interface Reminder {
   time: string
+  /** Another time of day, or empty. */
+  secondTime: string
   timeZone: string
 }
 
@@ -249,6 +251,7 @@ export interface ReminderInput extends Reminder {
   subscription: PushSubscriptionJSON
   title: string
   body: string
+  morningBody: string
   questionTitle: string
 }
 

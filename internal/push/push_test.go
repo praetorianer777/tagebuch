@@ -126,15 +126,16 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) subscribe(name, at, zone string) {
+func (f *fixture) subscribe(name, at, zone string, second ...string) {
 	f.t.Helper()
 	d := newDevice(f.t)
+	at2 := strings.Join(second, "")
 	f.devices["/"+name] = d
 	enc := base64.RawURLEncoding.EncodeToString
 	_, err := f.st.SaveReminder(context.Background(), store.Reminder{
 		Endpoint: f.srv.URL + "/" + name, UserID: 1, P256dh: enc(d.key.PublicKey().Bytes()), Auth: enc(d.auth),
-		Time: at, TimeZone: zone, Origin: "https://tagebuch.example.org", Title: "Tagebuch", Body: "Wie war dein Tag?",
-		QuestionTitle: "Eine Frage für dich", LastDay: InitialDay(f.now, zone, at),
+		Time: at, SecondTime: at2, MorningBody: "Was steht an?", TimeZone: zone, Origin: "https://tagebuch.example.org", Title: "Tagebuch", Body: "Wie war dein Tag?",
+		QuestionTitle: "Eine Frage für dich", LastSlot: InitialSlot(f.now, zone, at, at2),
 	})
 	if err != nil {
 		f.t.Fatal(err)
@@ -266,6 +267,38 @@ func TestNoReminderAfterRecordingThatDay(t *testing.T) {
 	equal(t, "later that evening", f.tick("2026-12-12T21:00:00Z"), nil)
 }
 
+func TestTwoRemindersADay(t *testing.T) {
+	f := newFixture(t)
+	f.now = time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	f.subscribe("berlin", "20:00", "Europe/Berlin", "08:00")
+	equal(t, "morning already over when turned on", f.tick("2026-12-11T12:01:00Z"), nil)
+	equal(t, "first evening", f.tick("2026-12-11T19:00:00Z"), []string{"/berlin"})
+	equal(t, "after midnight", f.tick("2026-12-12T00:30:00Z"), nil)
+
+	equal(t, "morning", f.tick("2026-12-12T07:00:00Z"), []string{"/berlin"})
+	var msg map[string]string
+	if err := json.Unmarshal(f.devices["/berlin"].decrypt(t, f.pushes[0].body), &msg); err != nil {
+		t.Fatal(err)
+	}
+	if msg["body"] != "Was steht an?" {
+		t.Errorf("morning text: %v", msg)
+	}
+	record := func(at time.Time) {
+		t.Helper()
+		if _, _, err := f.st.CreateEntry(context.Background(), store.NewEntry{UserID: 1, RecordedAt: at,
+			AudioPath: at.Format("150405") + ".webm", AudioMime: "audio/webm"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(time.Date(2026, 12, 12, 7, 5, 0, 0, time.UTC))
+	equal(t, "morning only once", f.tick("2026-12-12T07:06:00Z"), nil)
+	equal(t, "evening despite the morning's recording", f.tick("2026-12-12T19:00:00Z"), []string{"/berlin"})
+
+	record(time.Date(2026, 12, 13, 17, 0, 0, 0, time.UTC))
+	equal(t, "only the latest after an outage, and none right after recording", f.tick("2026-12-13T19:00:00Z"), nil)
+	equal(t, "later that evening", f.tick("2026-12-13T22:00:00Z"), nil)
+}
+
 func TestGoneSubscriptionsAreRemoved(t *testing.T) {
 	f := newFixture(t)
 	f.now = time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
@@ -334,18 +367,18 @@ func TestShorten(t *testing.T) {
 	}
 }
 
-func TestInitialDay(t *testing.T) {
+func TestInitialSlot(t *testing.T) {
 	now := time.Date(2026, 12, 11, 22, 30, 0, 0, time.UTC)
 	for _, c := range []struct{ zone, at, want string }{
 		{"Europe/Berlin", "23:45", ""},
-		{"Europe/Berlin", "23:30", "2026-12-11"},
-		{"Asia/Tokyo", "07:00", "2026-12-12"},
+		{"Europe/Berlin", "23:30", "2026-12-11 23:30"},
+		{"Asia/Tokyo", "07:00", "2026-12-12 07:00"},
 		{"America/Los_Angeles", "15:00", ""},
-		{"America/Los_Angeles", "14:00", "2026-12-11"},
+		{"America/Los_Angeles", "14:00", "2026-12-11 14:00"},
 		{"Nowhere/Else", "15:00", ""},
 	} {
-		if got := InitialDay(now, c.zone, c.at); got != c.want {
-			t.Errorf("InitialDay(%s, %s) = %q, want %q", c.zone, c.at, got, c.want)
+		if got := InitialSlot(now, c.zone, c.at); got != c.want {
+			t.Errorf("InitialSlot(%s, %s) = %q, want %q", c.zone, c.at, got, c.want)
 		}
 	}
 }

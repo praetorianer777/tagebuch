@@ -335,12 +335,15 @@ export const de: Messages = {
   },
   reminder: {
     heading: 'Tägliche Erinnerung',
-    hint: 'Eine Mitteilung auf diesem Gerät zur gewählten Uhrzeit, außer du hast an dem Tag schon etwas aufgenommen. Außerdem erfährst du hier, wenn dir jemand aus der Familie eine Frage stellt.',
+    hint: 'Eine Mitteilung auf diesem Gerät zur gewählten Uhrzeit, außer du hast an dem Tag schon etwas aufgenommen. Bei zwei Uhrzeiten entfällt eine nur, wenn du in den vier Stunden davor etwas aufgenommen hast. Außerdem erfährst du hier, wenn dir jemand aus der Familie eine Frage stellt.',
     time: 'Uhrzeit',
+    secondTime: 'Zweite Uhrzeit',
+    addSecond: 'Zweite Uhrzeit hinzufügen',
+    removeSecond: 'Zweite Uhrzeit entfernen',
     turnOn: 'Einschalten',
     turnOff: 'Ausschalten',
     save: 'Uhrzeit ändern',
-    on: (time) => `An: jeden Tag um ${time} Uhr auf diesem Gerät.`,
+    on: (times) => `An: jeden Tag um ${times.join(' und ')} Uhr auf diesem Gerät.`,
     ios: 'iPhone und iPad zeigen Mitteilungen nur für Apps auf dem Home-Bildschirm (ab iOS 16.4): in Safari Teilen → „Zum Home-Bildschirm“ tippen und die App von dort öffnen.',
     unsupported: 'Dieser Browser kann hier keine Mitteilungen der App empfangen.',
     denied:
@@ -348,6 +351,7 @@ export const de: Messages = {
     failed: (why) => `Das hat nicht geklappt: ${why}`,
     notificationTitle: 'Tagebuch',
     notificationBody: 'Was ist heute passiert? Tippen zum Aufnehmen.',
+    notificationMorning: 'Guten Morgen! Was geht dir durch den Kopf? Tippen zum Aufnehmen.',
     questionTitle: 'Eine Frage für dich',
   },
   review: {

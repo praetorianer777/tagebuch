@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- The daily reminder can have a second time, for example one in the morning and one in the evening. With two times,
+  a recording in the morning does not cancel the evening's reminder, and the morning has its own text.
+
+### Fixed
+
+- A reminder also makes itself noticed when an earlier one is still showing on the phone, instead of silently
+  replacing it.
+
 ## [0.15.2] - 2026-12-20
 
 ### Fixed
