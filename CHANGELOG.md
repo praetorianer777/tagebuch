@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-21
+
 ### Added
 
 - The daily reminder can have a second time, for example one in the morning and one in the evening. With two times,
